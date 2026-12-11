@@ -1,0 +1,37 @@
+# ---------- 构建产物 ----------
+# 绿色版与安装包走 GitHub Releases，不进仓库
+*.exe
+node_modules/
+target/
+debug/
+**/*.rs.bk
+*.pdb
+
+# ---------- 本地数据 ----------
+# 预设存档：含立绘与音频素材、导出目录等私人路径，绝不能提交
+lipsync-data/
+
+# ---------- 打包前备份 ----------
+backup/
+
+# ---------- 自动生成 ----------
+# 由 sync.mjs 从根目录 LipsyncV3.html 同步出来的副本，npm run build 会重新生成
+app/src/index.html
+# Tauri 生成的配置 schema
+app/src-tauri/gen/
+
+# ---------- 本地工具与工作记录 ----------
+.workbuddy/
+
+# ---------- 本机专属配置 ----------
+# 把 Rust 编译产物指到项目外，含本机绝对路径，换机器会编译失败
+app/.cargo/config.toml
+
+# ---------- 日志与环境 ----------
+*.log
+npm-debug.log*
+.env
+.env.*
+.DS_Store
+Thumbs.db
+Desktop.ini

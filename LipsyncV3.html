@@ -1,0 +1,2364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三态口型同步器</title>
+<style>
+  :root{
+    --bg:#131313; --panel:#1c1c1c; --line:#2c2c2c; --text:#e6e6e6;
+    --dim:#858585; --accent:#e0533d; --ok:#4a9d5f;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg);color:var(--text);overflow:hidden;
+    font:13px/1.6 -apple-system,BlinkMacSystemFont,"Microsoft YaHei","Segoe UI",sans-serif;
+  }
+  .app{display:flex;height:100vh}
+
+  .stage-wrap{
+    flex:1;min-width:0;display:flex;align-items:center;justify-content:center;padding:28px;
+    background:
+      repeating-conic-gradient(#1a1a1a 0% 25%, #202020 0% 50%) 0 0 / 24px 24px;
+  }
+  #cv{max-width:100%;max-height:100%;display:block}
+  .empty-tip{color:var(--dim);text-align:center;line-height:2}
+  .empty-tip b{color:var(--text);font-weight:500}
+
+  .panel{
+    width:352px;flex:0 0 352px;background:var(--panel);border-left:1px solid var(--line);
+    overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:16px;
+  }
+  .panel h1{font-size:14px;font-weight:600;letter-spacing:.5px}
+  .panel h1 small{display:block;font-size:11px;color:var(--dim);font-weight:400;margin-top:2px}
+
+  .group{border-top:1px solid var(--line);padding-top:14px}
+  .group > .label{font-size:11px;color:var(--dim);letter-spacing:1px;margin-bottom:10px}
+
+  .slot{
+    display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);
+    border-radius:6px;margin-bottom:6px;cursor:pointer;transition:.15s;position:relative;
+  }
+  .slot:hover{border-color:#444}
+  .slot.filled{border-color:var(--ok)}
+  .slot input{display:none}
+  .slot .dot{width:7px;height:7px;border-radius:50%;background:#3a3a3a;flex:0 0 auto}
+  .slot.filled .dot{background:var(--ok)}
+  .slot .name{flex:1;font-size:12px}
+  .slot .name em{color:var(--dim);font-style:normal;font-size:11px}
+  .slot .thumb{
+    width:26px;height:26px;border-radius:4px;object-fit:contain;background:#262626;
+    display:none;
+  }
+  .slot.filled .thumb{display:block}
+
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
+  .row label{font-size:12px;color:var(--dim);flex:0 0 auto}
+  .row input[type=range]{flex:1;accent-color:var(--accent);height:3px}
+  .row input[type=number]{
+    background:#262626;color:var(--text);border:1px solid var(--line);border-radius:5px;
+    padding:4px 6px;font-size:12px;outline:none;font-family:inherit;
+    font-variant-numeric:tabular-nums;
+  }
+  .row input[type=number]:focus{border-color:#555}
+  .row input[type=text]{
+    flex:1;background:#262626;color:var(--text);border:1px solid var(--line);border-radius:5px;
+    padding:5px 8px;font-size:12px;outline:none;font-family:inherit;
+  }
+  .row input[type=text]:focus{border-color:#555}
+  .row .val{font-size:11px;color:var(--text);font-variant-numeric:tabular-nums;width:46px;text-align:right}
+
+  select,button{font-family:inherit}
+  select{
+    background:#262626;color:var(--text);border:1px solid var(--line);border-radius:5px;
+    padding:4px 8px;font-size:12px;outline:none;
+  }
+  button{
+    border:none;border-radius:6px;padding:9px 12px;font-size:13px;cursor:pointer;white-space:nowrap;
+    background:#2f2f2f;color:var(--text);transition:.15s;
+  }
+  button:hover{background:#3a3a3a}
+  button.primary{background:var(--accent);color:#fff;font-weight:500}
+  button.primary:hover{background:#ef6650}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  .btn-row{display:flex;gap:8px}
+  .btn-row button{flex:1}
+
+  .meter{height:4px;background:#262626;border-radius:2px;overflow:hidden;margin-top:8px;position:relative}
+  .meter i{display:block;height:100%;width:0;background:var(--accent);transition:width .06s linear}
+  .meter b{position:absolute;top:0;height:100%;width:1px;background:#fff6}
+  .hint{font-size:11px;color:var(--dim);line-height:1.7}
+  .hint code{background:#262626;padding:1px 4px;border-radius:3px;font-size:10px}
+  .warn{font-size:11px;color:#d9a03a;line-height:1.7}
+  .chk{display:flex;align-items:center;gap:7px;font-size:12px;margin:12px 0 8px;cursor:pointer;color:var(--text)}
+  .chk input{accent-color:var(--accent);width:13px;height:13px}
+  input[type=color]{width:34px;height:24px;padding:0;border:1px solid var(--line);border-radius:4px;background:#262626;cursor:pointer}
+
+  .tabs{display:flex;gap:6px;margin:-2px 0 2px}
+  .tab{flex:1;background:#262626;border:1px solid var(--line);padding:8px 10px;font-size:12px}
+  .tab.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .panel .group[data-tab]{display:none}
+  .panel[data-active="edit"] .group[data-tab="edit"],
+  .panel[data-active="rec"] .group[data-tab="rec"]{display:block}
+  .group.first{border-top:none;padding-top:0}
+  .out-path{
+    width:100%;background:#262626;color:var(--text);border:1px solid var(--line);border-radius:5px;
+    padding:6px 8px;font-size:11px;outline:none;font-family:inherit;margin-bottom:8px;
+  }
+  .out-path:focus{border-color:#555}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage-wrap" id="stageWrap">
+    <div class="empty-tip" id="emptyTip">
+      <b>把六张图拖进来</b><br>
+      闭嘴 / 半开 / 全开 × 睁眼 / 闭眼<br>
+      <span style="font-size:11px">然后拖入一段音频</span>
+    </div>
+    <canvas id="cv" style="display:none"></canvas>
+  </div>
+
+  <div class="panel" data-active="edit">
+    <h1>三态口型同步器<small>闭 → 半开 → 全开，按音量分档</small></h1>
+
+    <div class="tabs">
+      <button class="tab active" data-go="edit">编辑</button>
+      <button class="tab" data-go="rec">录制 / 导出</button>
+    </div>
+
+    <div class="group first" data-tab="edit" style="border-top:none;padding-top:0">
+      <div class="label">预设</div>
+      <div class="row" style="margin-bottom:8px">
+        <input type="text" id="presetName" placeholder="预设名，例如 雨人-默认">
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <select id="selPreset" style="flex:1"></select>
+      </div>
+      <div class="btn-row">
+        <button id="btnSavePreset">保存当前</button>
+        <button id="btnLoadPreset">载入</button>
+        <button id="btnDelPreset">删除</button>
+      </div>
+      <div class="btn-row" id="fileRow" style="display:none;margin-top:8px">
+        <button id="btnExportFile">存为文件</button>
+        <button id="btnImportFile">从文件载入</button>
+      </div>
+      <div class="btn-row" style="margin-top:8px">
+        <button id="btnBindStore">绑定存档文件</button>
+        <button id="btnRestoreStore" style="display:none">点此恢复存档</button>
+        <button id="btnUnbindStore" style="display:none">解除</button>
+      </div>
+      <div class="hint" style="margin-top:6px" id="storeHint">存档现在只存在浏览器里，清缓存就没了。点「绑定存档文件」选一个磁盘上的 json，之后每次保存都会自动写进去。</div>
+      <input type="file" id="filePresetInput" accept=".json,application/json" style="display:none">
+      <div class="hint" style="margin-top:8px" id="presetHint">图和参数一起存在浏览器本地，下次打开会自动载入上次用的。</div>
+    </div>
+
+    <div class="group">
+      <div class="label">图像槽位</div>
+      <label class="slot" data-key="m0e0"><span class="dot"></span><span class="name">闭嘴 · 睁眼 <em>必需</em></span><img class="thumb"><input type="file" accept="image/*"></label>
+      <label class="slot" data-key="m1e0"><span class="dot"></span><span class="name">半开 · 睁眼 <em>核心</em></span><img class="thumb"><input type="file" accept="image/*"></label>
+      <label class="slot" data-key="m2e0"><span class="dot"></span><span class="name">全开 · 睁眼 <em>必需</em></span><img class="thumb"><input type="file" accept="image/*"></label>
+      <label class="slot" data-key="m0e1"><span class="dot"></span><span class="name">闭嘴 · 闭眼 <em>眨眼可选</em></span><img class="thumb"><input type="file" accept="image/*"></label>
+      <label class="slot" data-key="m1e1"><span class="dot"></span><span class="name">半开 · 闭眼 <em>眨眼可选</em></span><img class="thumb"><input type="file" accept="image/*"></label>
+      <label class="slot" data-key="m2e1"><span class="dot"></span><span class="name">全开 · 闭眼 <em>眨眼可选</em></span><img class="thumb"><input type="file" accept="image/*"></label>
+      <div class="warn" id="sizeWarn" style="display:none"></div>
+    </div>
+
+    <div class="group">
+      <div class="label">音频</div>
+      <label class="slot" id="audioSlot"><span class="dot"></span><span class="name" id="audioName">拖入或点击选择音频</span><input type="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.opus"></label>
+      <div class="meter"><i id="meterBar"></i><b id="t1Mark"></b><b id="t2Mark"></b></div>
+      <div class="hint" style="margin-top:6px">白线是两档阈值的位置，能量条超过第一条就半开，超过第二条才全开。导入音频会自动校准，觉得不对再点「自动校准阈值」。</div>
+    </div>
+
+    <div class="group first" data-tab="rec">
+      <div class="label">保存位置</div>
+      <input type="text" id="outPath" class="out-path" placeholder="未设置（导出到默认下载目录）">
+      <div class="btn-row">
+        <button id="btnPickDir">选择文件夹…</button>
+        <button id="btnOpenDir" disabled>打开文件夹</button>
+      </div>
+      <div class="hint" id="outHint" style="margin-top:8px"></div>
+    </div>
+
+    <div class="group">
+      <div class="label">实时（麦克风）</div>
+      <div class="btn-row" style="margin-bottom:8px">
+        <button id="btnMic">开麦克风</button>
+        <button id="btnRec" disabled>开始录制</button>
+      </div>
+      <div class="row"><label>灵敏度</label><input type="range" id="rGain" min="0.5" max="3" step="0.1" value="1.2"><span class="val" id="vGain"></span></div>
+      <div class="hint" id="micHint">对着麦说话，画面实时切口型。录出来是绿幕视频，声音一起进去。</div>
+    </div>
+
+    <div class="group">
+      <div class="label">背景</div>
+      <div class="row">
+        <select id="selBg" style="flex:1">
+          <option value="transparent">透明</option>
+          <option value="green">绿幕 #00b140</option>
+          <option value="white">白色</option>
+          <option value="solid">纯色</option>
+          <option value="image">图片</option>
+        </select>
+        <input type="color" id="bgColor" value="#1c1c1c">
+      </div>
+      <div class="btn-row" id="bgImgRow" style="display:none;margin-top:6px">
+        <button id="btnBgImage">选择背景图</button>
+        <span class="val" id="bgImgName" style="flex:1;text-align:left">未选择</span>
+      </div>
+      <input type="file" id="bgImageInput" accept="image/*" style="display:none">
+      <div class="hint">MP4 不支持透明，选透明时会自动铺绿幕。背景图按「铺满」缩放，不变形。</div>
+    </div>
+
+    <div class="group">
+      <div class="label">动效（可选）</div>
+
+      <label class="chk"><input type="checkbox" id="cbBounce"> 说话弹跳（squash &amp; stretch）</label>
+      <div class="row"><label>强度</label><input type="range" id="rBAmp" min="0" max="0.2" step="0.005" value="0.06"><span class="val" id="vBAmp"></span></div>
+      <div class="row"><label>频率</label><input type="range" id="rBHz" min="0.5" max="6" step="0.1" value="2"><span class="val" id="vBHz"></span></div>
+
+      <label class="chk"><input type="checkbox" id="cbWiggle"> 说话摇摆（rotate）</label>
+      <div class="row"><label>强度</label><input type="range" id="rWDeg" min="0" max="12" step="0.5" value="3"><span class="val" id="vWDeg"></span></div>
+      <div class="row"><label>频率</label><input type="range" id="rWHz" min="0.3" max="5" step="0.1" value="1.2"><span class="val" id="vWHz"></span></div>
+      <div class="row"><label>轴点</label>
+        <select id="selWPivot" style="flex:1"><option value="center">中心</option><option value="bottom">底部</option></select>
+      </div>
+
+      <label class="chk"><input type="checkbox" id="cbZoom"> 说话放大（zoom）</label>
+      <div class="row"><label>最大比例</label><input type="range" id="rZMax" min="1" max="1.3" step="0.01" value="1.05"><span class="val" id="vZMax"></span></div>
+      <div class="row"><label>频率</label><input type="range" id="rZHz" min="0.2" max="4" step="0.1" value="1.5"><span class="val" id="vZHz"></span></div>
+      <div class="row"><label>轴点</label>
+        <select id="selZPivot" style="flex:1"><option value="center">中心</option><option value="bottom">底部</option></select>
+      </div>
+      <div class="hint">只在你说话（张嘴）时触发，闭嘴时平滑回落。开了任一项，画布会自动往外扩一圈留白，不然放大和摇摆会把头顶切掉。</div>
+    </div>
+
+    <div class="group">
+      <div class="label">参数</div>
+      <div class="row"><label>开嘴阈值</label><input type="range" id="rT1" min="0.02" max="0.90" step="0.005" value="0.12"><span class="val" id="vT1"></span></div>
+      <div class="row"><label>全开阈值</label><input type="range" id="rT2" min="0.05" max="1.00" step="0.005" value="0.38"><span class="val" id="vT2"></span></div>
+      <div class="row"><label>档位占比</label><span class="val" id="distInfo" style="flex:1;text-align:left;white-space:normal">—</span></div>
+      <div class="row"><label>闭嘴保持</label><input type="range" id="rRel" min="0" max="300" step="10" value="130"><span class="val" id="vRel"></span></div>
+      <label class="chk" style="margin-top:10px"><input type="checkbox" id="cbAlt"> 交替变化（说话时开合）</label>
+      <div class="row"><label>交替频率</label><input type="range" id="rAltHz" min="0.5" max="12" step="0.5" value="6"><span class="val" id="vAltHz"></span></div>
+      <div class="hint" style="margin-top:4px">说话区间内，在「当前档位」和「降一档」之间来回切，嘴不会一直停在同一个形状上。4~8Hz 最像人说话，再高就糊成抖动了。</div>
+      <div class="row" style="margin-top:10px"><label>眨眼间隔下限</label><input type="range" id="rBlinkMin" min="0.5" max="8" step="0.1" value="2"><span class="val" id="vBlinkMin"></span></div>
+      <div class="row"><label>间隔上限</label><input type="range" id="rBlinkMax" min="1" max="15" step="0.1" value="5"><span class="val" id="vBlinkMax"></span></div>
+      <div class="row"><label>闭眼时长</label><input type="range" id="rBlinkDur" min="40" max="300" step="5" value="135"><span class="val" id="vBlinkDur"></span></div>
+      <div class="row"><label>随机种子</label><input type="number" id="numSeed" min="0" step="1" value="0" style="width:70px"><span class="val" style="flex:1;text-align:left">0 = 每次随机</span></div>
+      <div class="row"><label>帧率</label>
+        <select id="selFps"><option>24</option><option selected>30</option><option>60</option></select>
+        <span style="flex:1"></span>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="label">操作</div>
+      <div class="row" style="margin-bottom:6px">
+        <label>文件名</label>
+        <input type="text" id="outName" class="out-path" style="margin-bottom:0;flex:1;width:auto" placeholder="lipsync">
+      </div>
+      <div class="row" style="margin-bottom:6px">
+        <label>同名时</label>
+        <select id="selConflict" style="flex:1">
+          <option value="ask">逐次询问</option>
+          <option value="number">自动加序号</option>
+          <option value="over">直接覆盖</option>
+        </select>
+      </div>
+      <div class="hint" id="nameHint" style="margin-bottom:8px"></div>
+      <div class="btn-row" style="margin-bottom:8px">
+        <button id="btnAuto">自动校准</button>
+        <button id="btnPlay" disabled>播放预览</button>
+        <button id="btnStop" disabled>停止</button>
+      </div>
+      <div class="row" style="margin-bottom:4px">
+        <label>导出范围</label>
+        <input type="number" id="numStart" min="0" step="0.1" value="0" style="flex:1;min-width:0;text-align:center">
+        <span class="val" style="width:14px;text-align:center">～</span>
+        <input type="number" id="numEnd" min="0" step="0.1" value="0" style="flex:1;min-width:0;text-align:center">
+        <span class="val" style="width:16px">秒</span>
+      </div>
+      <div class="hint" style="margin-bottom:8px">0 表示从开头 / 到结尾。长音频只导其中一段，不用整段等。</div>
+      <div class="row" style="margin-bottom:8px">
+        <select id="selExport" style="flex:1">
+          <option value="png">PNG 序列（透明）</option>
+          <option value="webm-alpha">WebM 透明（VP9 alpha）</option>
+          <option value="webm-green">WebM 绿幕</option>
+          <option value="mp4">MP4 绿幕 + 声音</option>
+        </select>
+      </div>
+      <div class="btn-row">
+        <button id="btnExport" class="primary" disabled>开始导出</button>
+      </div>
+      <div class="hint" style="margin-top:10px">
+        PNG 序列：透明，叠在画面上最省事。<br>
+        MP4：剪映直接吃，声音一起进去，绿幕抠像。
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="label">说明</div>
+      <div class="hint">
+        分档规则：能量 ≥ 全开阈值 → 全开；≥ 开嘴阈值 → 半开；否则闭嘴。音量落下后按「闭嘴保持」的毫秒数延迟闭嘴，避免字间抽搐。开了「交替变化」后，说话区间内还会按频率在相邻两档之间来回切，这一点是 mtag 那种两图方案看起来不僵的关键。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d", { alpha: true });
+  const emptyTip = document.getElementById("emptyTip");
+  const sizeWarn = document.getElementById("sizeWarn");
+
+  const imgs = Object.create(null);
+  const imgBlobs = Object.create(null);
+  const imgSize = { w: 0, h: 0 };
+
+  let audioCtx = null;
+  let audioBuf = null;
+  let audioBlob = null;
+  let audioFileName = "";
+  let mono = null;
+  let sampleRate = 0;
+
+  let rmsArr = null;
+  let levelArr = null;
+  let blinkArr = null;
+
+  let fps = 30;
+  let t1 = 0.12;
+  let t2 = 0.38;
+  let holdMs = 130;
+  let holdFrames = 4;
+  let baseArr = null;
+  let fxArr = null;
+
+  const layout = { w: 0, h: 0, pad: 0, iw: 0, ih: 0 };
+  const altCfg = { on: false, hz: 6 };
+  const blinkCfg = { minS: 2, maxS: 5, durMs: 135, seed: 0 };
+  const rangeCfg = { start: 0, end: 0 };
+
+  const bgCfg = { mode: "transparent", color: "#1c1c1c", img: null };
+  const fxCfg = {
+    bounce: false, bAmp: 0.06, bHz: 2,
+    wiggle: false, wDeg: 3, wHz: 1.2, wPivot: "center",
+    zoom: false, zMax: 1.05, zHz: 1.5, zPivot: "center"
+  };
+
+  function syncHold() {
+    holdFrames = Math.max(0, Math.round(holdMs / 1000 * fps));
+  }
+
+  let rafId = 0;
+  let srcNode = null;
+  let playing = false;
+
+  /* ---------------- 工具 ---------------- */
+
+  function $(id) { return document.getElementById(id); }
+
+  // 桌面版会在 window 上注入 __TAURI__（tauri.conf.json 里开了 withGlobalTauri）
+  const TAURI_CORE = (window.__TAURI__ && window.__TAURI__.core) ? window.__TAURI__.core : null;
+  const IS_DESK = !!(TAURI_CORE && typeof TAURI_CORE.invoke === "function");
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+  /* ---------------- 图片 ---------------- */
+
+  function slotEl(key) {
+    return document.querySelector('.slot[data-key="' + key + '"]');
+  }
+
+  async function applyImage(blob, key, name) {
+    let bmp;
+    try {
+      bmp = await createImageBitmap(blob);
+    } catch (e) {
+      alert("这张图读不了：" + (name || ""));
+      return;
+    }
+    imgs[key] = bmp;
+
+    const el = slotEl(key);
+    if (el) {
+      el.classList.add("filled");
+      el.querySelector(".thumb").src = URL.createObjectURL(blob);
+      el.querySelector(".name").title = name || "";
+    }
+
+    // 所有图必须是同一尺寸，否则叠上去会错位
+    if (!imgSize.w) {
+      imgSize.w = bmp.width;
+      imgSize.h = bmp.height;
+      relayout();
+      cv.style.display = "block";
+      emptyTip.style.display = "none";
+    } else if (bmp.width !== imgSize.w || bmp.height !== imgSize.h) {
+      sizeWarn.style.display = "block";
+      sizeWarn.textContent = "尺寸不一致：" + (name || "") + " 是 " + bmp.width + "x" + bmp.height +
+        "，其它是 " + imgSize.w + "x" + imgSize.h + "。会被强制拉伸对齐。";
+    }
+
+    refreshReady();
+    updateStats();
+    renderAt(0);
+  }
+
+  async function loadImage(file, key) {
+    imgBlobs[key] = file;
+    await applyImage(file, key, file.name);
+  }
+
+  // 清空当前所有图，准备载入另一套
+  function resetImages() {
+    if (micOn) stopMic();
+    for (const k in imgs) delete imgs[k];
+    for (const k in imgBlobs) delete imgBlobs[k];
+    document.querySelectorAll(".slot[data-key]").forEach(function (el) {
+      el.classList.remove("filled");
+      const th = el.querySelector(".thumb");
+      if (th) th.removeAttribute("src");
+      const nm = el.querySelector(".name");
+      if (nm) nm.title = "";
+    });
+    imgSize.w = 0;
+    imgSize.h = 0;
+    cv.width = 1;
+    cv.height = 1;
+    cv.style.display = "none";
+    emptyTip.style.display = "";
+    levelArr = null;
+    rmsArr = null;
+    blinkArr = null;
+  }
+
+  /* ---------------- 音频 ---------------- */
+
+  async function loadAudio(file) {
+    audioBlob = file;
+    audioFileName = file.name;
+    await applyAudio(file, file.name);
+  }
+
+  async function applyAudio(blob, name) {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    let ab;
+    try {
+      ab = await blob.arrayBuffer();
+      audioBuf = await audioCtx.decodeAudioData(ab);
+    } catch (e) {
+      alert("音频解码失败，换成 WAV 或 MP3 试试。");
+      return;
+    }
+
+    sampleRate = audioBuf.sampleRate;
+    const n = audioBuf.length;
+    const chs = audioBuf.numberOfChannels;
+    mono = new Float32Array(n);
+    for (let c = 0; c < chs; c++) {
+      const d = audioBuf.getChannelData(c);
+      for (let i = 0; i < n; i++) mono[i] += d[i] / chs;
+    }
+
+    const slot = $("audioSlot");
+    slot.classList.add("filled");
+    $("audioName").textContent = name || "音频";
+
+    autoCalibrate();
+    refreshReady();
+  }
+
+  /* ---------------- 分析 ---------------- */
+
+  // 每帧一个 RMS 值（已按本条音频自身响度归一化到 0~1）
+  function computeRMS(rate) {
+    const block = Math.max(1, Math.floor(sampleRate / rate));
+    const nf = Math.ceil(mono.length / block);
+    const out = new Float32Array(nf);
+    // 一阶高通（约 130Hz）：先把低频轰隆、空调声、BGM 的贝斯抽掉再算能量。
+    // 不加这一层，纯静音段的低频底噪也能把音量顶到阈值以上，嘴就会自己动。
+    const hpK = Math.exp(-2 * Math.PI * 130 / sampleRate);
+    let px = 0, py = 0;
+    for (let f = 0; f < nf; f++) {
+      const s = f * block;
+      const e = Math.min(mono.length, s + block);
+      let acc = 0;
+      for (let i = s; i < e; i++) {
+        const x = mono[i];
+        const y = hpK * (py + x - px);
+        px = x; py = y;
+        acc += y * y;
+      }
+      out[f] = e > s ? Math.sqrt(acc / (e - s)) : 0;
+    }
+    // 归一化：把这段音频自己的响度当 1.0。换音频不用重调阈值，
+    // 也避免"音量一大就全程全开、半开永远出不来"。
+    const sorted = Array.from(out).sort(function (a, b) { return a - b; });
+    const peak = sorted.length ? (sorted[Math.floor((sorted.length - 1) * 0.995)] || sorted[sorted.length - 1] || 0) : 0;
+    // 去底噪：任何录音都有本底噪声（空调、声卡自噪、麦克风嘶声）。
+    // 直接按峰值归一化，底噪会被抬到 0.05~0.2，于是"人没说话"也被判成有声，
+    // 嘴和身体全程在动。取 5% 分位当底噪估计减掉，再归一化。
+    const floorVal = sorted.length ? (sorted[Math.floor((sorted.length - 1) * 0.05)] || 0) : 0;
+    const sub = Math.min(floorVal * 1.5, peak * 0.5);
+    const k = (peak - sub) > 1e-5 ? 1 / (peak - sub) : 0;
+    // 3 帧滑动平均，压掉分块边界造成的毛刺
+    const sm = new Float32Array(nf);
+    for (let f = 0; f < nf; f++) {
+      let acc = 0, c = 0;
+      for (let j = Math.max(0, f - 1); j <= Math.min(nf - 1, f + 1); j++) { acc += out[j]; c++; }
+      let v = clamp((acc / c - sub) * k, 0, 1);
+      // 归一化后剩一点点残余的（底噪、尾音、混响尾巴）直接清零。
+      // 留着它会让阈值边的帧反复越线，画面就一直在轻微抽动。
+      if (v < 0.05) v = 0;
+      sm[f] = v;
+    }
+    return sm;
+  }
+
+  // 双阈值 → 0 闭嘴 / 1 半开 / 2 全开
+  // 落回用更低的门槛（迟滞），否则数值贴着阈值上下飘就会一帧开一帧合
+  function computeLevels(rms, low, high, hold) {
+    const out = new Uint8Array(rms.length);
+    const loDown = low * 0.70;
+    const hiDown = high * 0.82;
+    let cur = 0;
+    let h = 0;
+    for (let i = 0; i < rms.length; i++) {
+      const v = rms[i];
+      const up = v >= high ? 2 : (v >= low ? 1 : 0);
+      let raw = up;
+      // 已经在某个档位上，就允许它跌到更低的门槛才降档
+      if (up < cur) {
+        raw = Math.max(up, v >= hiDown ? 2 : (v >= loDown ? 1 : 0));
+      }
+      if (raw >= cur) {
+        cur = raw;
+        h = hold;
+      } else if (h > 0) {
+        h--;
+      } else {
+        cur = raw;
+      }
+      out[i] = cur;
+    }
+    return out;
+  }
+
+  // 收尾清理：过短的有声段（噪声毛刺）抹成静音，过短的空档补上。
+  // 静音段里剩一两个孤立帧被判定成"有声"，表现就是画面自己在抖。
+  function stabilizeLevels(levels, rate) {
+    const n = levels.length;
+    const out = new Uint8Array(levels);
+    const minOn = Math.max(1, Math.round(0.07 * rate));
+    const minOff = Math.max(1, Math.round(0.06 * rate));
+    let i = 0;
+    while (i < n) {
+      if (out[i] === 0) { i++; continue; }
+      let j = i;
+      while (j < n && out[j] !== 0) j++;
+      if (j - i < minOn) for (let x = i; x < j; x++) out[x] = 0;
+      i = j;
+    }
+    i = 0;
+    while (i < n) {
+      if (out[i] !== 0) { i++; continue; }
+      let j = i;
+      while (j < n && out[j] === 0) j++;
+      const lv = i > 0 ? out[i - 1] : 0;
+      const rv = j < n ? out[j] : 0;
+      if (lv > 0 && rv > 0 && (j - i) < minOff) {
+        const mid = Math.min(lv, rv);
+        for (let x = i; x < j; x++) out[x] = mid;
+      }
+      i = j;
+    }
+    return out;
+  }
+
+  // 随机眨眼（同一份种子下每次结果一致，方便重导同一段）
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function computeBlinks(nf, rate, cfg) {
+    const out = new Uint8Array(nf);
+    const dur = Math.max(1, Math.round((cfg.durMs / 1000) * rate));
+    const lo = Math.max(0.1, Math.min(cfg.minS, cfg.maxS));
+    const hi = Math.max(lo + 0.1, Math.max(cfg.minS, cfg.maxS));
+    const rnd = cfg.seed ? mulberry32(cfg.seed) : Math.random;
+    let i = Math.round(rnd() * hi * rate);
+    while (i < nf) {
+      for (let k = 0; k < dur && i + k < nf; k++) out[i + k] = 1;
+      i += dur + Math.max(1, Math.round((lo + rnd() * (hi - lo)) * rate));
+    }
+    return out;
+  }
+
+  // 交替：说话区间内在「当前档」和「降一档」之间来回切
+  function applyAlternation(levels, rate, hz) {
+    if (!hz || hz <= 0) return levels;
+    const out = new Uint8Array(levels.length);
+    const step = 2 * hz / rate;
+    let phase = 0, was = false;
+    for (let i = 0; i < levels.length; i++) {
+      const lv = levels[i];
+      if (lv > 0) {
+        if (!was) phase = 0;
+        const down = Math.floor(phase) % 2 === 1;
+        out[i] = down ? Math.max(0, lv - 1) : lv;
+        phase += step;
+        was = true;
+      } else {
+        phase = 0;
+        was = false;
+        out[i] = 0;
+      }
+    }
+    return out;
+  }
+
+  function analyze() {
+    if (!mono) return;
+    rmsArr = computeRMS(fps);
+    baseArr = stabilizeLevels(computeLevels(rmsArr, t1, t2, holdFrames), fps);
+    levelArr = applyAlternation(baseArr, fps, altCfg.on ? altCfg.hz : 0);
+    blinkArr = computeBlinks(rmsArr.length, fps, blinkCfg);
+    // 动效跟着「有没有在说话」走，不跟交替后的档位走，
+    // 否则交替一开，形变相位每两帧就重置，弹跳和放大全被切碎
+    fxArr = computeFxFrames(baseArr, fps);
+    markThresholds();
+    updateStats();
+  }
+
+  // 三档各占多少帧 —— 半开是不是真用上了，看这里
+  function updateStats() {
+    const el = $("distInfo");
+    if (!el) return;
+    const src = baseArr || levelArr;
+    if (!src || !src.length) { el.textContent = "—"; el.style.color = ""; return; }
+    const c = [0, 0, 0];
+    for (let i = 0; i < src.length; i++) c[src[i]]++;
+    const n = src.length;
+    const p = function (x) { return (x / n * 100).toFixed(0) + "%"; };
+    const noHalf = !imgs.m1e0 && !imgs.m1e1;
+    let txt = "闭 " + p(c[0]) + " / 半 " + p(c[1]) + " / 全 " + p(c[2]);
+    if (noHalf) txt += "　⚠ 半开槽位空，退回闭嘴图";
+    else if (c[1] === 0) txt += "　⚠ 半开未触发，点自动校准";
+    el.textContent = txt;
+    el.style.color = (noHalf || c[1] === 0) ? "#e0533d" : "";
+  }
+
+  function percentileOf(arr, p) {
+    if (!arr.length) return 0;
+    const a = Array.from(arr).sort(function (x, y) { return x - y; });
+    const i = Math.min(a.length - 1, Math.max(0, Math.floor(p * (a.length - 1))));
+    return a[i];
+  }
+
+  // 按这段音频自己的能量分布定两个阈值：让半开稳定占到有声帧的三分之一左右
+  function autoCalibrate() {
+    if (!mono) return;
+    // 首次导入音频时 rmsArr 还不存在，先算一遍再定阈值
+    if (!rmsArr || !rmsArr.length) rmsArr = computeRMS(fps);
+    if (rmsArr.length < 5) return;
+    const floor = percentileOf(rmsArr, 0.20);
+    const gate = Math.max(floor * 1.5, 0.06);
+    const voiced = Array.from(rmsArr).filter(function (v) { return v > gate; });
+    const src = voiced.length > 20 ? voiced : Array.from(rmsArr);
+    let lo = percentileOf(src, 0.35);
+    let hi = percentileOf(src, 0.70);
+    // 压缩过的人声 / TTS 动态范围很窄，两个分位会挤在一起，
+    // 那样半开和全开等于同一档。窄了就人为拉开。
+    const mx = Math.max.apply(null, src);
+    if (hi - lo < 0.10) {
+      const mid = (lo + hi) / 2;
+      lo = Math.max(0.02, mid - 0.06);
+      hi = Math.min(Math.max(mx * 0.97, lo + 0.06), mid + 0.12);
+    }
+    if (hi < lo * 1.4) hi = Math.min(1, lo * 1.4);
+    // 归一化 + 平滑之后最大值到不了 1.0，阈值不能再往上顶，
+    // 否则「全开」永远触发不了。按实际峰值往下压。
+    const vmax = Math.max.apply(null, Array.from(rmsArr));
+    lo = Math.min(lo, vmax * 0.60);
+    hi = Math.min(hi, vmax * 0.88);
+    lo = Math.max(0.005, lo);
+    if (hi <= lo) hi = Math.min(1, lo + 0.05);
+    t1 = lo;
+    t2 = hi;
+    $("rT1").value = lo;
+    $("rT2").value = hi;
+    $("vT1").textContent = lo.toFixed(3);
+    $("vT2").textContent = hi.toFixed(3);
+    analyze();
+  }
+
+  function markThresholds() {
+    const m1 = $("t1Mark"), m2 = $("t2Mark");
+    const scale = 1.0; // 归一化后能量条满格 = 1.0
+    m1.style.left = clamp(t1 / scale * 100, 0, 100) + "%";
+    m2.style.left = clamp(t2 / scale * 100, 0, 100) + "%";
+  }
+
+  /* ---------------- 渲染 ---------------- */
+
+  function pickImage(mouthLv, blinkLv) {
+    const k = "m" + mouthLv + "e" + blinkLv;
+    if (imgs[k]) return imgs[k];
+    const fallback = "m" + mouthLv + "e0";
+    if (imgs[fallback]) return imgs[fallback];
+    if (imgs.m0e0) return imgs.m0e0;
+    return null;
+  }
+
+  // 留白：开了动效就按最坏情况往外扩一圈，不然放大/摇摆会把头顶切掉
+  function computePadding(iw, ih) {
+    if (!(fxCfg.bounce || fxCfg.wiggle || fxCfg.zoom)) return 0;
+    const wRad = fxCfg.wiggle ? fxCfg.wDeg * Math.PI / 180 : 0;
+    const bounceScale = fxCfg.bounce ? 1 + Math.max(0, fxCfg.bAmp) : 1;
+    const zoomScale = fxCfg.zoom ? Math.max(1, fxCfg.zMax) : 1;
+    const maxH = ih * bounceScale * zoomScale;
+    const halfW = iw / 2 * zoomScale;
+    const topOverflow = halfW * Math.sin(wRad) + maxH * Math.cos(wRad) - ih;
+    const sideOverflow = halfW * Math.cos(wRad) + maxH * Math.sin(wRad) - iw / 2;
+    const motion = Math.max(0, topOverflow, sideOverflow);
+    return Math.max(1, Math.ceil(Math.max(ih * 0.10, motion)));
+  }
+
+  function relayout() {
+    if (!imgSize.w) return;
+    layout.iw = imgSize.w;
+    layout.ih = imgSize.h;
+    layout.pad = computePadding(imgSize.w, imgSize.h);
+    layout.w = imgSize.w + layout.pad * 2;
+    layout.h = imgSize.h + layout.pad;
+    cv.width = layout.w;
+    cv.height = layout.h;
+  }
+
+  function fillBackground(opaque) {
+    let mode = bgCfg.mode;
+    if (opaque && mode === "transparent") mode = "green";
+    if (mode === "transparent") return;
+    const W = cv.width, H = cv.height;
+    if (mode === "image" && bgCfg.img) {
+      const im = bgCfg.img;
+      const s = Math.max(W / im.width, H / im.height);
+      const dw = im.width * s, dh = im.height * s;
+      ctx.drawImage(im, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      return;
+    }
+    ctx.fillStyle = mode === "green" ? "#00b140" : (mode === "white" ? "#ffffff" : bgCfg.color);
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // 逐帧形变预先算好：预览、导出、PNG 序列共用同一份，不会各算各的
+  function computeFxFrames(levels, rate) {
+    const n = levels.length;
+    const sy = new Float32Array(n).fill(1);
+    const sx = new Float32Array(n).fill(1);
+    const rot = new Float32Array(n);
+    const zoom = new Float32Array(n).fill(1);
+    let bPhase = 0, wPhase = 0, zPhase = 0;
+    for (let i = 0; i < n; i++) {
+      if (levels[i] > 0) {
+        if (fxCfg.bounce) {
+          bPhase += 2 * Math.PI * fxCfg.bHz / rate;
+          const b = Math.abs(Math.sin(bPhase)) * fxCfg.bAmp;
+          sy[i] = 1 + b;
+          sx[i] = 1 - b * 0.6;
+        }
+        if (fxCfg.wiggle) {
+          wPhase += 2 * Math.PI * fxCfg.wHz / rate;
+          rot[i] = Math.sin(wPhase) * fxCfg.wDeg * Math.PI / 180;
+        }
+        if (fxCfg.zoom) {
+          zPhase += 2 * Math.PI * fxCfg.zHz / rate;
+          zoom[i] = 1 + (fxCfg.zMax - 1) * (1 - Math.cos(zPhase)) / 2;
+        }
+      } else {
+        bPhase = 0; wPhase = 0; zPhase = 0;
+        // 静音后必须快速归位。之前 0.25 / 0.85 衰减，摇摆在句间停顿里
+        // 要晃将近 1 秒才停，听起来就像「没说话还在抖」。
+        const pSy = i > 0 ? sy[i - 1] : 1;
+        const pSx = i > 0 ? sx[i - 1] : 1;
+        sy[i] = pSy + (1 - pSy) * 0.55;
+        sx[i] = pSx + (1 - pSx) * 0.55;
+        rot[i] = (i > 0 ? rot[i - 1] : 0) * 0.45;
+        const pZ = i > 0 ? zoom[i - 1] : 1;
+        zoom[i] = pZ + (1 - pZ) * 0.55;
+        // 归到底就直接置零，避免留个 1.0003 的尾巴一直"微动"
+        if (Math.abs(sy[i] - 1) < 0.002) sy[i] = 1;
+        if (Math.abs(sx[i] - 1) < 0.002) sx[i] = 1;
+        if (Math.abs(rot[i]) < 0.0004) rot[i] = 0;
+        if (Math.abs(zoom[i] - 1) < 0.002) zoom[i] = 1;
+      }
+    }
+    return { sx: sx, sy: sy, rot: rot, zoom: zoom };
+  }
+
+  // 唯一绘制出口：预览、导出、实时录制都走这里
+  function drawFrame(lv, bl, fx, opaque) {
+    if (!imgSize.w || !layout.w) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    fillBackground(opaque);
+
+    const img = pickImage(lv, bl);
+    if (!img) return;
+
+    const iw = layout.iw, ih = layout.ih, pad = layout.pad;
+    const cx = iw / 2;
+    const sx = fx ? fx.sx : 1, sy = fx ? fx.sy : 1;
+    const rot = fx ? fx.rot : 0, zoom = fx ? fx.zoom : 1;
+
+    ctx.setTransform(1, 0, 0, 1, pad, pad);
+    if (rot) {
+      const py = fxCfg.wPivot === "bottom" ? ih : ih / 2;
+      ctx.translate(cx, py); ctx.rotate(rot); ctx.translate(-cx, -py);
+    }
+    if (zoom !== 1) {
+      const pz = fxCfg.zPivot === "bottom" ? ih : ih / 2;
+      ctx.translate(cx, pz); ctx.scale(zoom, zoom); ctx.translate(-cx, -pz);
+    }
+    if (sx !== 1 || sy !== 1) {
+      ctx.translate(cx, ih); ctx.scale(sx, sy); ctx.translate(-cx, -ih);
+    }
+    ctx.drawImage(img, 0, 0, iw, ih);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  function renderAt(frame) {
+    if (!imgSize.w) return;
+    const total = levelArr ? levelArr.length : 0;
+    let f = frame;
+    if (total > 0) {
+      if (f < 0) f = 0;
+      if (f >= total) f = total - 1;
+      f = Math.floor(f);
+    }
+    const lv = levelArr ? levelArr[f] : 0;
+    const bl = blinkArr ? blinkArr[f] : 0;
+    const fx = (fxArr && f < fxArr.sx.length)
+      ? { sx: fxArr.sx[f], sy: fxArr.sy[f], rot: fxArr.rot[f], zoom: fxArr.zoom[f] }
+      : null;
+    drawFrame(lv, bl, fx, false);
+
+    // 能量条
+    if (rmsArr && rmsArr.length) {
+      const r = rmsArr[Math.min(f, rmsArr.length - 1)];
+      $("meterBar").style.width = clamp(r * 100, 0, 100) + "%";
+    }
+  }
+
+  /* ---------------- 播放 ---------------- */
+
+  function stop() {
+    playing = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
+    if (srcNode) {
+      try { srcNode.stop(); } catch (e) {}
+      srcNode = null;
+    }
+    $("btnPlay").disabled = false;
+    $("btnStop").disabled = true;
+    cv.style.outline = "";
+  }
+
+  function play() {
+    if (!audioBuf || !levelArr) return;
+    stop();
+    if (micOn) stopMic();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    const src = audioCtx.createBufferSource();
+    src.buffer = audioBuf;
+    src.connect(audioCtx.destination);
+    const startAt = audioCtx.currentTime + 0.06;
+    src.start(startAt);
+    srcNode = src;
+    playing = true;
+    $("btnPlay").disabled = true;
+    $("btnStop").disabled = false;
+    cv.style.outline = "2px solid #e0533d";
+
+    const total = levelArr.length;
+
+    function loop() {
+      if (!playing) return;
+      const elapsed = audioCtx.currentTime - startAt;
+      if (elapsed < 0) {
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
+      const f = Math.floor(elapsed * fps);
+      if (f >= total) {
+        renderAt(total - 1);
+        stop();
+        return;
+      }
+      renderAt(f);
+      rafId = requestAnimationFrame(loop);
+    }
+    loop();
+
+    src.onended = function () { if (playing) setTimeout(stop, 60); };
+  }
+
+  /* ---------------- 选项卡 ---------------- */
+
+  // 按每组标题把「实时（麦克风）」「操作」归到录制 tab，其余归编辑 tab。
+  // 新加的「保存位置」组已显式标了 data-tab="rec"，这里跳过它。
+  (function initTabs() {
+    const panel = document.querySelector(".panel");
+    const REC = { "实时（麦克风）": 1, "操作": 1 };
+    document.querySelectorAll(".panel > .group").forEach(function (g) {
+      if (g.dataset.tab) return;
+      const l = g.querySelector(".label");
+      g.dataset.tab = (l && REC[l.textContent.trim()]) ? "rec" : "edit";
+    });
+    document.querySelectorAll(".tabs .tab").forEach(function (b) {
+      b.addEventListener("click", function () {
+        panel.dataset.active = b.dataset.go;
+        document.querySelectorAll(".tabs .tab").forEach(function (x) {
+          x.classList.toggle("active", x === b);
+        });
+      });
+    });
+  })();
+
+  /* ---------------- 输出位置与统一落盘 ---------------- */
+
+  let outDir = "";          // 桌面版：真实磁盘路径
+  let outDirHandle = null;  // 浏览器版：目录句柄（浏览器不给真实路径）
+  let outBase = "lipsync";  // 导出文件名基名，不含扩展名
+  let conflictMode = "ask"; // 同名文件：ask 询问 / number 加序号 / over 覆盖
+
+  function outHint(txt, bad) {
+    const el = $("outHint");
+    if (!el) return;
+    el.textContent = txt;
+    el.style.color = bad ? "#e0533d" : "";
+  }
+
+  function updateOutUI() {
+    const inp = $("outPath");
+    if (!inp) return;
+    inp.placeholder = "未设置（导出到默认下载目录）";
+    if (IS_DESK) {
+      inp.value = outDir;
+      inp.readOnly = false;
+      $("btnOpenDir").disabled = !outDir;
+      outHint(outDir ? "导出文件会直接写进这个文件夹。" : "点「选择文件夹」指定导出位置；不选就走默认下载目录。也可以直接粘贴路径。");
+    } else {
+      inp.value = outDirHandle ? (outDirHandle.name || "已选择的文件夹") : "";
+      inp.readOnly = true;
+      $("btnOpenDir").disabled = true;
+      outHint(outDirHandle
+        ? "已选择浏览器授权的文件夹，重开页面要重新选一次。「打开文件夹」只有桌面版可用。"
+        : "浏览器版可点「选择文件夹」授权一个目录；「打开文件夹」只有桌面版可用。不选就走默认下载目录。");
+    }
+    syncNameUI();
+  }
+
+  // Windows 文件名不允许 \ / : * ? " < > |，一律换成下划线，去掉结尾的点和空格
+  function sanitizeBase(s) {
+    s = String(s == null ? "" : s).trim().replace(/[\\/:*?"<>|]/g, "_").replace(/[. \t]+$/, "");
+    if (s.length > 80) s = s.slice(0, 80);
+    return s || "lipsync";
+  }
+
+  function syncNameHint() {
+    const h = $("nameHint");
+    if (!h) return;
+    h.textContent = (IS_DESK && outDir) || outDirHandle
+      ? "文件名就是你填的基名 + 格式扩展名；PNG 序列是「" + outBase + "_00000.png」连号。"
+      : "没选文件夹时由浏览器接管下载，重名它会自己加 (1)，这里的设置不生效。";
+  }
+
+  function syncNameUI() {
+    const el = $("outName");
+    if (el && el.value !== outBase) el.value = outBase;
+    const sel = $("selConflict");
+    if (sel) sel.value = conflictMode;
+    syncNameHint();
+  }
+
+  // 目标位置是否已有这个文件
+  async function targetExists(name) {
+    if (IS_DESK && outDir) {
+      try { return !!(await TAURI_CORE.invoke("path_exists", { dir: outDir, name: name })); }
+      catch (e) { return false; }
+    }
+    if (outDirHandle) {
+      try { await outDirHandle.getFileHandle(name); return true; }
+      catch (e) { return false; }
+    }
+    return false;
+  }
+
+  // 按策略解决重名，返回最终文件名；null 表示用户放弃这次导出。
+  // makeCandidate 可自定义「加序号」的命名方式（PNG 序列要用）
+  async function resolveName(name, makeCandidate) {
+    if (!(IS_DESK && outDir) && !outDirHandle) return name; // 浏览器下载路径，交给浏览器处理
+    if (!(await targetExists(name))) return name;
+    if (conflictMode === "over") return name;
+    if (conflictMode === "number") {
+      const dot = name.lastIndexOf(".");
+      const base = dot > 0 ? name.slice(0, dot) : name;
+      const ext = dot > 0 ? name.slice(dot) : "";
+      for (let i = 1; i <= 999; i++) {
+        const n = String(i).padStart(3, "0");
+        const cand = makeCandidate ? makeCandidate(n) : base + "_" + n + ext;
+        if (!(await targetExists(cand))) return cand;
+      }
+      return name;
+    }
+    return window.confirm("「" + name + "」已经存在。\n\n确定 = 覆盖它\n取消 = 这次不导出") ? name : null;
+  }
+
+  async function blobToBase64(blob) {
+    const u = await blobToDataURL(blob);
+    const i = u.indexOf(",");
+    return i >= 0 ? u.slice(i + 1) : "";
+  }
+
+  // 桌面版按 512KB 分块传给 Rust，避免一次把几十 MB 视频塞进 IPC
+  async function writeToDisk(blob, name) {
+    const b64 = await blobToBase64(blob);
+    const CH = 512 * 1024;
+    for (let i = 0; i < b64.length; i += CH) {
+      await TAURI_CORE.invoke("write_export_chunk", {
+        dir: outDir, name: name, data: b64.slice(i, i + CH), append: i > 0
+      });
+    }
+  }
+
+  // PNG 序列 / 视频导出 / 实时录制，三条路径统一从这里落盘
+  async function writeOutput(blob, name) {
+    if (IS_DESK && outDir) {
+      await writeToDisk(blob, name);
+      return "disk";
+    }
+    if (outDirHandle) {
+      const fh = await outDirHandle.getFileHandle(name, { create: true });
+      const w = await fh.createWritable();
+      await w.write(blob);
+      await w.close();
+      return "handle";
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    return "download";
+  }
+
+  function outLabel(where) {
+    if (where === "disk") return "已保存到 " + outDir;
+    if (where === "handle") return "已保存到所选文件夹";
+    return "已导出到默认下载目录";
+  }
+
+  $("btnPickDir").addEventListener("click", async function () {
+    if (IS_DESK) {
+      try {
+        const p = await TAURI_CORE.invoke("pick_folder");
+        if (!p) return;
+        outDir = p;
+        updateOutUI();
+        if (storeReady()) writeStore(true);
+      } catch (e) {
+        outHint("选不了文件夹：" + (e && e.message ? e.message : String(e)), true);
+      }
+    } else {
+      if (typeof window.showDirectoryPicker !== "function") {
+        outHint("这个浏览器不支持选文件夹，导出会走默认下载目录。", true);
+        return;
+      }
+      try {
+        outDirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+        updateOutUI();
+      } catch (e) { /* 用户取消 */ }
+    }
+  });
+
+  $("btnOpenDir").addEventListener("click", async function () {
+    if (!(IS_DESK && outDir)) return;
+    try {
+      await TAURI_CORE.invoke("open_folder", { path: outDir });
+    } catch (e) {
+      outHint("打不开文件夹：" + (e && e.message ? e.message : String(e)), true);
+    }
+  });
+
+  $("outPath").addEventListener("change", function (e) {
+    if (!IS_DESK) return;
+    outDir = e.target.value.trim();
+    updateOutUI();
+    if (storeReady()) writeStore(true);
+  });
+
+  $("outName").addEventListener("input", function (e) {
+    outBase = sanitizeBase(e.target.value);
+    syncNameHint();
+  });
+  $("outName").addEventListener("change", function (e) {
+    outBase = sanitizeBase(e.target.value);
+    syncNameUI();
+    if (storeReady()) writeStore(true);
+  });
+  $("selConflict").addEventListener("change", function (e) {
+    conflictMode = e.target.value;
+    if (storeReady()) writeStore(true);
+  });
+
+  updateOutUI();
+
+  /* ---------------- 导出 ---------------- */
+
+  function setBusy(on, text) {
+    ["btnPlay", "btnStop", "btnExport"].forEach(function (id) {
+      $(id).disabled = on;
+    });
+    if (on) {
+      $("btnExport").textContent = text || "导出中…";
+    } else {
+      $("btnExport").textContent = "开始导出";
+      refreshReady();
+    }
+  }
+
+  // 导出范围（秒 → 帧）；结束填 0 表示到结尾
+  function exportSpan() {
+    const total = levelArr ? levelArr.length : 0;
+    let st = Math.floor((rangeCfg.start || 0) * fps);
+    if (!(st >= 0) || st > total - 1) st = 0;
+    let en = rangeCfg.end > 0 ? Math.ceil(rangeCfg.end * fps) : total;
+    en = Math.min(total, Math.max(st + 1, en));
+    return { start: st, end: en, count: en - st };
+  }
+
+  async function exportPngSequence() {
+    if (!levelArr) return;
+    const span = exportSpan();
+    const total = span.count;
+
+    // 先按首帧判断重名，整段共用一个前缀
+    const firstName = await resolveName(outBase + "_00000.png", function (n) {
+      return outBase + "_" + n + "_00000.png";
+    });
+    if (!firstName) return;
+    const prefix = firstName.replace(/_00000\.png$/, "");
+
+    setBusy(true, "0 / " + total);
+
+    for (let f = span.start; f < span.end; f++) {
+      renderAt(f);
+      const blob = await new Promise(function (res) { cv.toBlob(res, "image/png"); });
+      const name = prefix + "_" + String(f - span.start).padStart(5, "0") + ".png";
+      await writeOutput(blob, name);
+
+      if ((f - span.start) % 5 === 0) {
+        $("btnExport").textContent = "帧 " + (f - span.start) + " / " + total;
+        await new Promise(function (r) { setTimeout(r, 0); });
+      }
+    }
+
+    setBusy(false);
+    alert("导出完成，共 " + total + " 帧。" + (IS_DESK && outDir ? " 位置：" + outDir : ""));
+  }
+
+  async function exportVideo(kind) {
+    if (!levelArr) return;
+    const span = exportSpan();
+    const total = span.count;
+
+    if (!window.MediaRecorder) {
+      alert("这个浏览器不支持录制，换 Chrome 或 Edge。");
+      return;
+    }
+
+    const opaque = kind !== "webm-alpha";
+    const withAudio = (kind === "mp4" || kind === "webm-green") && !!audioBuf;
+
+    let mime, ext;
+    if (kind === "mp4") {
+      mime = "video/mp4;codecs=avc1.42E01E,mp4a.40.2";
+      if (!MediaRecorder.isTypeSupported(mime)) mime = "video/mp4;codecs=avc1";
+      if (!MediaRecorder.isTypeSupported(mime)) mime = "video/mp4";
+      ext = "mp4";
+    } else {
+      mime = withAudio ? "video/webm;codecs=vp9,opus" : "video/webm;codecs=vp9";
+      if (!MediaRecorder.isTypeSupported(mime)) mime = "video/webm";
+      ext = "webm";
+    }
+
+    if (!MediaRecorder.isTypeSupported(mime)) {
+      alert("这个浏览器不支持这种导出格式，换成 WebM 或换 Chrome / Edge 试试。");
+      return;
+    }
+
+    const wanted = outBase + "." + ext;
+    const finalName = await resolveName(wanted);
+    if (!finalName) return;
+
+    setBusy(true, "准备中…");
+    if (micOn) stopMic();
+    stop();
+
+    const stream = cv.captureStream(0);
+    const track = stream.getVideoTracks()[0];
+
+    let srcNode = null;
+    let dest = null;
+    if (withAudio) {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") { try { await audioCtx.resume(); } catch (e) {} }
+      dest = audioCtx.createMediaStreamDestination();
+      srcNode = audioCtx.createBufferSource();
+      srcNode.buffer = audioBuf;
+      srcNode.connect(dest);
+      dest.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
+    }
+
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 16000000 });
+    const chunks = [];
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    const stopped = new Promise(function (res) { rec.onstop = res; });
+
+    rec.start();
+    if (srcNode) srcNode.start(0, span.start / fps, total / fps);
+
+    const frameMs = 1000 / fps;
+    const t0 = performance.now();
+
+    for (let f = span.start; f < span.end; f++) {
+      const wait = t0 + (f - span.start) * frameMs - performance.now();
+      if (wait > 1) await new Promise(function (r) { setTimeout(r, wait); });
+      const fx = fxArr
+        ? { sx: fxArr.sx[f], sy: fxArr.sy[f], rot: fxArr.rot[f], zoom: fxArr.zoom[f] }
+        : null;
+      drawFrame(levelArr[f], blinkArr[f], fx, opaque);
+      track.requestFrame();
+      if ((f - span.start) % 10 === 0) $("btnExport").textContent = "导出 " + (f - span.start) + " / " + total;
+    }
+
+    await new Promise(function (r) { setTimeout(r, frameMs * 3); });
+    rec.stop();
+    if (srcNode) { try { srcNode.stop(); } catch (e) {} }
+    await stopped;
+
+    if (dest) { try { dest.disconnect(); } catch (e) {} }
+    stream.getTracks().forEach(function (t) { if (t.kind === "video") t.stop(); });
+
+    renderAt(0);
+    setBusy(false);
+
+    const type = ext === "mp4" ? "video/mp4" : "video/webm";
+    const blob = new Blob(chunks, { type: type });
+    await writeOutput(blob, finalName);
+  }
+
+  /* ---------------- 状态 ---------------- */
+
+  function refreshReady() {
+    const baseOk = !!(imgs.m0e0 && imgs.m2e0);
+    const audioOk = !!audioBuf;
+    $("btnPlay").disabled = !(baseOk && audioOk && levelArr);
+    $("btnStop").disabled = !playing;
+    $("btnExport").disabled = !(baseOk && audioOk && levelArr);
+  }
+
+  /* ---------------- 事件 ---------------- */
+
+  // 图片槽
+  document.querySelectorAll(".slot[data-key]").forEach(function (el) {
+    const key = el.dataset.key;
+    el.querySelector("input").addEventListener("change", function (e) {
+      const f = e.target.files && e.target.files[0];
+      if (f) loadImage(f, key);
+    });
+  });
+
+  // 音频槽
+  $("audioSlot").querySelector("input").addEventListener("change", function (e) {
+    const f = e.target.files && e.target.files[0];
+    if (f) loadAudio(f);
+  });
+
+  // 参数
+  function bindRange(id, valId, apply, fmt) {
+    const el = $(id);
+    const out = $(valId);
+    function upd() {
+      const v = parseFloat(el.value);
+      out.textContent = fmt ? fmt(v) : v;
+      apply(v);
+    }
+    el.addEventListener("input", upd);
+    upd();
+  }
+
+  bindRange("rT1", "vT1", function (v) { t1 = v; if (mono) analyze(); }, function (v) { return v.toFixed(3); });
+  bindRange("rT2", "vT2", function (v) { t2 = v; if (mono) analyze(); }, function (v) { return v.toFixed(3); });
+  bindRange("rRel", "vRel", function (v) {
+    holdMs = v;
+    syncHold();
+    if (mono) analyze();
+  }, function (v) { return v + "ms"; });
+  $("cbAlt").addEventListener("change", function (e) {
+    altCfg.on = e.target.checked;
+    if (mono) analyze();
+  });
+  bindRange("rAltHz", "vAltHz", function (v) {
+    altCfg.hz = v;
+    if (mono) analyze();
+  }, function (v) { return v.toFixed(1) + "Hz"; });
+  bindRange("rBlinkMin", "vBlinkMin", function (v) { blinkCfg.minS = v; if (mono) analyze(); }, function (v) { return v.toFixed(1) + "s"; });
+  bindRange("rBlinkMax", "vBlinkMax", function (v) { blinkCfg.maxS = v; if (mono) analyze(); }, function (v) { return v.toFixed(1) + "s"; });
+  bindRange("rBlinkDur", "vBlinkDur", function (v) { blinkCfg.durMs = v; if (mono) analyze(); }, function (v) { return v + "ms"; });
+  $("numSeed").addEventListener("change", function (e) {
+    blinkCfg.seed = Math.max(0, parseInt(e.target.value, 10) || 0);
+    if (mono) analyze();
+  });
+
+  $("selFps").addEventListener("change", function (e) {
+    fps = parseInt(e.target.value, 10);
+    syncHold();
+    if (mono) analyze();
+  });
+
+  function redraw() {
+    if (mono && levelArr) renderAt(0);
+    else if (imgSize.w) drawFrame(0, 0, null, false);
+  }
+
+  function fxChanged() {
+    relayout();
+    if (mono) analyze();
+    redraw();
+  }
+
+  // 背景
+  $("selBg").addEventListener("change", function (e) {
+    bgCfg.mode = e.target.value;
+    $("bgImgRow").style.display = bgCfg.mode === "image" ? "flex" : "none";
+    if (bgCfg.mode === "image" && !bgCfg.img) $("bgImageInput").click();
+    redraw();
+  });
+  $("bgColor").addEventListener("input", function (e) {
+    bgCfg.color = e.target.value;
+    bgCfg.mode = "solid";
+    $("selBg").value = "solid";
+    $("bgImgRow").style.display = "none";
+    redraw();
+  });
+  $("btnBgImage").addEventListener("click", function () { $("bgImageInput").click(); });
+  $("bgImageInput").addEventListener("change", async function (e) {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    try {
+      bgCfg.img = await createImageBitmap(f);
+      bgCfg.imgBlob = f;
+      bgCfg.mode = "image";
+      $("selBg").value = "image";
+      $("bgImgRow").style.display = "flex";
+      $("bgImgName").textContent = f.name;
+      redraw();
+    } catch (err) {
+      alert("这张背景图读不了。");
+    }
+    e.target.value = "";
+  });
+
+  // 导出范围
+  $("numStart").addEventListener("change", function (e) {
+    rangeCfg.start = Math.max(0, parseFloat(e.target.value) || 0);
+  });
+  $("numEnd").addEventListener("change", function (e) {
+    rangeCfg.end = Math.max(0, parseFloat(e.target.value) || 0);
+  });
+
+  // 动效
+  $("cbBounce").addEventListener("change", function (e) { fxCfg.bounce = e.target.checked; fxChanged(); });
+  bindRange("rBAmp", "vBAmp", function (v) { fxCfg.bAmp = v; }, function (v) { return v.toFixed(2); });
+  bindRange("rBHz", "vBHz", function (v) { fxCfg.bHz = v; }, function (v) { return v.toFixed(1) + "Hz"; });
+  $("cbWiggle").addEventListener("change", function (e) { fxCfg.wiggle = e.target.checked; fxChanged(); });
+  bindRange("rWDeg", "vWDeg", function (v) { fxCfg.wDeg = v; }, function (v) { return v.toFixed(1) + "°"; });
+  bindRange("rWHz", "vWHz", function (v) { fxCfg.wHz = v; }, function (v) { return v.toFixed(1) + "Hz"; });
+  $("selWPivot").addEventListener("change", function (e) { fxCfg.wPivot = e.target.value; });
+  $("cbZoom").addEventListener("change", function (e) { fxCfg.zoom = e.target.checked; fxChanged(); });
+  bindRange("rZMax", "vZMax", function (v) { fxCfg.zMax = v; }, function (v) { return v.toFixed(2) + "x"; });
+  bindRange("rZHz", "vZHz", function (v) { fxCfg.zHz = v; }, function (v) { return v.toFixed(1) + "Hz"; });
+  $("selZPivot").addEventListener("change", function (e) { fxCfg.zPivot = e.target.value; });
+
+  // 幅度类参数改了要重算留白；拖动过程中就跟着变，不然会看到切边
+  ["rBAmp", "rWDeg", "rZMax"].forEach(function (id) {
+    $(id).addEventListener("input", function () {
+      relayout();
+      redraw();
+    });
+    $(id).addEventListener("change", fxChanged);
+    $(id).addEventListener("mouseup", fxChanged);
+  });
+
+  /* ---------------- 实时麦克风 + 录制 ---------------- */
+
+  let micStream = null;
+  let micAnalyser = null;
+  let micBuf = null;
+  let micRaf = 0;
+  let micOn = false;
+  let micGain = 1.2;
+  let micPeak = 0.02;
+  let micFloor = 0.004;
+  let micEnv = 0;
+  let pendingLv = 0;
+  let pendingAt = 0;
+  let liveLevel = 0;
+  let liveHoldUntil = 0;
+  let blinkUntil = 0;
+  let nextBlinkAt = 0;
+  let liveFx = { sx: 1, sy: 1, rot: 0, zoom: 1 };
+  let liveB = 0, liveW = 0, liveZ = 0, lastTick = 0;
+
+  let recorder = null;
+  let recChunks = [];
+  let recStream = null;
+  let recording = false;
+
+  async function startMic() {
+    if (!imgSize.w) { alert("先把图放进来，再开麦克风。"); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      alert("这个浏览器拿不到麦克风，换 Chrome 或 Edge。");
+      return;
+    }
+    stop();
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") await audioCtx.resume();
+
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+    } catch (e) {
+      $("micHint").style.color = "#e0533d";
+      $("micHint").textContent = "麦克风没开成：" + (e && e.message ? e.message : "被拒绝") + "。检查浏览器地址栏的权限图标。";
+      return;
+    }
+
+    const src = audioCtx.createMediaStreamSource(micStream);
+    // 先砍掉 120Hz 以下：风扇、桌面震动、空调这类低频不是人声，
+    // 留着它们当能量算，静音段也会被顶过门限
+    const micHp = audioCtx.createBiquadFilter();
+    micHp.type = "highpass";
+    micHp.frequency.value = 120;
+    src.connect(micHp);
+    micAnalyser = audioCtx.createAnalyser();
+    micAnalyser.fftSize = 1024;
+    micAnalyser.smoothingTimeConstant = 0;
+    micHp.connect(micAnalyser);
+    micBuf = new Float32Array(micAnalyser.fftSize);
+
+    micPeak = 0.02;
+    micFloor = 0.004;
+    micEnv = 0;
+    pendingLv = 0;
+    liveLevel = 0;
+    micOn = true;
+    nextBlinkAt = performance.now() + 1200 + Math.random() * 2000;
+
+    $("btnMic").textContent = "关麦克风";
+    $("btnRec").disabled = false;
+    $("btnPlay").disabled = true;
+    $("micHint").style.color = "";
+    $("micHint").textContent = "麦克风已开，直接说话。点「开始录制」录成绿幕视频，声音一起进去。";
+    cv.style.outline = "2px solid #4a9d5f";
+
+    micTick();
+  }
+
+  function stopMic() {
+    micOn = false;
+    if (micRaf) cancelAnimationFrame(micRaf);
+    micRaf = 0;
+    if (recording) stopRecording();
+    if (micStream) {
+      micStream.getTracks().forEach(function (t) { t.stop(); });
+      micStream = null;
+    }
+    if (micAnalyser) {
+      try { micAnalyser.disconnect(); } catch (e) {}
+      micAnalyser = null;
+    }
+    $("btnMic").textContent = "开麦克风";
+    $("btnRec").disabled = true;
+    $("btnPlay").disabled = !(audioBuf && levelArr);
+    $("micHint").style.color = "";
+    $("micHint").textContent = "对着麦说话，画面实时切口型。录出来是绿幕视频，声音一起进去。";
+    cv.style.outline = "";
+    if (imgSize.w && levelArr) renderAt(0);
+  }
+
+  function micTick() {
+    if (!micOn) return;
+    const now = performance.now();
+
+    micAnalyser.getFloatTimeDomainData(micBuf);
+    let acc = 0;
+    for (let i = 0; i < micBuf.length; i++) acc += micBuf[i] * micBuf[i];
+    const rms = Math.sqrt(acc / micBuf.length);
+
+    // 底噪跟踪：只有「明确是静音」的帧才当样本更新，说话时不跟。
+    // 之前每帧都往上爬，连说十几秒底噪会被拉到人声电平，门限跟着进水，嘴就闭不上。
+    if (rms < micFloor * 1.6) micFloor = micFloor * 0.94 + rms * 0.06;
+    else if (liveLevel === 0 && rms < micFloor * 4) micFloor = micFloor * 0.999 + rms * 0.001;
+
+    // 峰值自动跟随，再乘灵敏度：不用每次都手调
+    if (rms > micPeak) micPeak = rms;
+    else micPeak = Math.max(0.02, micPeak * 0.9992);
+
+    // 噪声门取三者最大：底噪 3 倍 / 峰值 6% / 一个绝对下限。
+    // 峰值那一项是关键——刚说完话的几百毫秒里门限还很高，静音段不会立刻开口。
+    const micGate = Math.max(micFloor * 3.0, micPeak * 0.06, 0.0008);
+    const span = Math.max(micPeak - micGate, micPeak * 0.2, 0.003);
+    let v = rms <= micGate ? 0 : clamp((rms - micGate) / span * micGain, 0, 1);
+    if (v < 0.05) v = 0;
+
+    // 包络：上升快、下降慢。单帧的毛刺进不来，真说话也不拖拍
+    micEnv += (v - micEnv) * (v > micEnv ? 0.5 : 0.2);
+    if (micEnv < 0.04) micEnv = 0;
+
+    const raw = micEnv >= t2 ? 2 : (micEnv >= t1 ? 1 : 0);
+    // 升档要连续 45ms 才认，单帧噪声开不了嘴；降档等 hold 结束
+    if (raw > liveLevel) {
+      if (pendingLv !== raw) { pendingLv = raw; pendingAt = now; }
+      if (now - pendingAt >= 45) {
+        liveLevel = raw;
+        pendingLv = 0;
+        liveHoldUntil = now + holdMs;
+      }
+    } else if (raw < liveLevel) {
+      pendingLv = 0;
+      if (now >= liveHoldUntil) liveLevel = raw;
+    } else {
+      pendingLv = 0;
+      liveHoldUntil = Math.max(liveHoldUntil, now + 30);
+    }
+
+    let bl = 0;
+    if (now >= nextBlinkAt) {
+      blinkUntil = now + blinkCfg.durMs;
+      const lo = Math.min(blinkCfg.minS, blinkCfg.maxS);
+      const hi = Math.max(blinkCfg.minS, blinkCfg.maxS);
+      nextBlinkAt = now + (lo + Math.random() * (hi - lo)) * 1000;
+    }
+    if (now < blinkUntil) bl = 1;
+
+    // 动效：实时下按真实时间推进，停说后平滑回位
+    const dt = lastTick ? Math.min(0.12, (now - lastTick) / 1000) : 0.016;
+    lastTick = now;
+    if (liveLevel > 0) {
+      if (fxCfg.bounce) {
+        liveB += 2 * Math.PI * fxCfg.bHz * dt;
+        const b = Math.abs(Math.sin(liveB)) * fxCfg.bAmp;
+        liveFx.sy = 1 + b;
+        liveFx.sx = 1 - b * 0.6;
+      }
+      if (fxCfg.wiggle) {
+        liveW += 2 * Math.PI * fxCfg.wHz * dt;
+        liveFx.rot = Math.sin(liveW) * fxCfg.wDeg * Math.PI / 180;
+      }
+      if (fxCfg.zoom) {
+        liveZ += 2 * Math.PI * fxCfg.zHz * dt;
+        liveFx.zoom = 1 + (fxCfg.zMax - 1) * (1 - Math.cos(liveZ)) / 2;
+      }
+    } else {
+      liveB = 0; liveW = 0; liveZ = 0;
+      // 同上：句间停顿里必须快速停住，不能晃一秒才归位
+      liveFx.sy += (1 - liveFx.sy) * 0.5;
+      liveFx.sx += (1 - liveFx.sx) * 0.5;
+      liveFx.rot *= 0.45;
+      liveFx.zoom += (1 - liveFx.zoom) * 0.5;
+      if (Math.abs(liveFx.sy - 1) < 0.002) liveFx.sy = 1;
+      if (Math.abs(liveFx.sx - 1) < 0.002) liveFx.sx = 1;
+      if (Math.abs(liveFx.rot) < 0.0004) liveFx.rot = 0;
+      if (Math.abs(liveFx.zoom - 1) < 0.002) liveFx.zoom = 1;
+    }
+
+    renderLive(liveLevel, bl);
+    $("meterBar").style.width = clamp(v * 100, 0, 100) + "%";
+    micRaf = requestAnimationFrame(micTick);
+  }
+
+  function renderLive(lv, bl) {
+    drawFrame(lv, bl, liveFx, recording);
+  }
+
+  async function startRecording() {
+    if (!micOn) return;
+    if (!window.MediaRecorder) { alert("这个浏览器不支持录制，换 Chrome 或 Edge。"); return; }
+
+    const recName = await resolveName(outBase + ".webm");
+    if (!recName) return;
+
+    recStream = cv.captureStream(30);
+    micStream.getAudioTracks().forEach(function (t) { recStream.addTrack(t); });
+
+    let mime = "video/webm;codecs=vp9,opus";
+    if (!MediaRecorder.isTypeSupported(mime)) mime = "video/webm;codecs=vp8,opus";
+    if (!MediaRecorder.isTypeSupported(mime)) mime = "video/webm";
+
+    recChunks = [];
+    recorder = new MediaRecorder(recStream, { mimeType: mime, videoBitsPerSecond: 12000000 });
+
+    recorder.ondataavailable = function (e) {
+      if (e.data && e.data.size) recChunks.push(e.data);
+    };
+    recorder.onstop = async function () {
+      const blob = new Blob(recChunks, { type: "video/webm" });
+      let where = "download";
+      try {
+        where = await writeOutput(blob, recName);
+      } catch (e) {
+        $("micHint").textContent = "保存失败：" + (e && e.message ? e.message : String(e));
+      }
+      recChunks = [];
+      recording = false;
+      if (recStream) {
+        recStream.getTracks().forEach(function (t) { if (t.kind === "video") t.stop(); });
+        recStream = null;
+      }
+      $("btnRec").textContent = "开始录制";
+      $("micHint").textContent = outLabel(where) + "（绿幕 + 声音）。要透明素材还是用 PNG 序列。";
+    };
+
+    recorder.start(100);
+    recording = true;
+    $("btnRec").textContent = "停止并保存";
+    $("micHint").textContent = "录制中…说完了再点一次停止。";
+  }
+
+  function stopRecording() {
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+  }
+
+  bindRange("rGain", "vGain", function (v) { micGain = v; }, function (v) { return v.toFixed(1) + "x"; });
+
+  $("btnMic").addEventListener("click", function () { if (micOn) stopMic(); else startMic(); });
+  $("btnRec").addEventListener("click", function () { if (recording) stopRecording(); else startRecording(); });
+
+  // 按钮
+  $("btnPlay").addEventListener("click", play);
+  $("btnStop").addEventListener("click", stop);
+  $("btnAuto").addEventListener("click", autoCalibrate);
+  $("btnExport").addEventListener("click", function () {
+    const mode = $("selExport").value;
+    if (mode === "png") exportPngSequence();
+    else exportVideo(mode);
+  });
+
+  /* ---------------- 预设：图 + 参数存本地 ---------------- */
+
+  const DB_NAME = "lipsync3-presets";
+  const DB_STORE = "presets";
+  let dbPromise = null;
+
+  // 有些环境（file://）会禁 localStorage，读写都不能抛
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  function openDB() {
+    if (dbPromise) return dbPromise;
+    const raw = new Promise(function (res, rej) {
+      let req;
+      try {
+        req = indexedDB.open(DB_NAME, 1);
+      } catch (e) {
+        rej(e);
+        return;
+      }
+      req.onupgradeneeded = function () {
+        req.result.createObjectStore(DB_STORE, { keyPath: "name" });
+      };
+      req.onsuccess = function () { res(req.result); };
+      req.onerror = function () { rej(req.error); };
+      req.onblocked = function () { rej(new Error("浏览器占用了数据库")); };
+    });
+    // 某些浏览器在 file:// 下会静默挂住不回调，2.5 秒没动静就走文件方案
+    dbPromise = Promise.race([raw, new Promise(function (_, rej) {
+      setTimeout(function () { rej(new Error("本地存储无响应")); }, 2500);
+    })]);
+    return dbPromise;
+  }
+
+  function dbTx(mode, fn) {
+    return openDB().then(function (db) {
+      return new Promise(function (res, rej) {
+        const tx = db.transaction(DB_STORE, mode);
+        const store = tx.objectStore(DB_STORE);
+        let out;
+        const r = fn(store);
+        if (r) r.onsuccess = function () { out = r.result; };
+        tx.oncomplete = function () { res(out); };
+        tx.onerror = function () { rej(tx.error); };
+      });
+    });
+  }
+
+  function dbPut(rec) { return dbTx("readwrite", function (s) { return s.put(rec); }); }
+  function dbGet(name) { return dbTx("readonly", function (s) { return s.get(name); }); }
+  function dbDel(name) { return dbTx("readwrite", function (s) { return s.delete(name); }); }
+  function dbKeys() { return dbTx("readonly", function (s) { return s.getAllKeys(); }); }
+
+  /* ---------------- 磁盘存档：绑一个 json 文件，浏览器数据清了也能读回来 ----------------
+     浏览器自己不能偷偷往磁盘写，必须由用户点一次「绑定」，选一个位置授权。
+     授权之后写是静默的（同一会话内），重开页面可能要点一次「恢复存档」再授权。
+     打包成桌面版（Tauri）时没有这层限制：直接调 Rust 读写固定路径，零点击。 */
+
+  const WS_KEY = "__ws_file__";
+  let wsHandle = null;
+  let wsBusy = false;
+  let wsAgain = false;
+
+  function storeSay(txt, color) {
+    const el = $("storeHint");
+    if (!el) return;
+    el.textContent = txt;
+    el.style.color = color || "";
+  }
+
+  function updateStoreUI() {
+    const b = $("btnBindStore"), u = $("btnUnbindStore"), r = $("btnRestoreStore");
+    if (IS_DESK) {
+      b.textContent = "打开存档位置";
+      u.style.display = "none";
+      r.style.display = "none";
+      return;
+    }
+    if (wsHandle) {
+      b.textContent = "存档：" + (wsHandle.name || "已绑定");
+      u.style.display = "";
+    } else {
+      b.textContent = "绑定存档文件";
+      u.style.display = "none";
+      $("btnRestoreStore").style.display = "none";
+    }
+  }
+
+  // 有没有"能写的地方"
+  function storeReady() { return IS_DESK || !!wsHandle; }
+
+  // base64 → Blob，不走 fetch，file:// 下也不会因为安全策略失败
+  function dataURLToBlob(u) {
+    const i = u.indexOf(",");
+    const head = i > 0 ? u.slice(0, i) : "";
+    const body = i > 0 ? u.slice(i + 1) : u;
+    const mime = (head.match(/data:([^;]+)/) || [])[1] || "application/octet-stream";
+    const bin = atob(body);
+    const arr = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
+    return new Blob([arr], { type: mime });
+  }
+
+  async function collectAllPresets() {
+    const keys = (await dbKeys() || []).filter(function (k) { return String(k).indexOf("__") !== 0; });
+    const presets = {};
+    for (let i = 0; i < keys.length; i++) {
+      const name = keys[i];
+      const rec = await dbGet(name);
+      if (!rec || !rec.images) continue;
+      const images = {};
+      for (const ik in rec.images) {
+        const it = rec.images[ik];
+        if (!it || !it.blob) continue;
+        images[ik] = { name: it.name || ik, data: await blobToDataURL(it.blob) };
+      }
+      let audio = null;
+      if (rec.audio && rec.audio.blob) {
+        audio = { name: rec.audio.name || "音频", data: await blobToDataURL(rec.audio.blob) };
+      }
+      presets[name] = { savedAt: rec.savedAt || 0, settings: rec.settings || null, images: images, audio: audio };
+    }
+    return { app: "lipsync3", version: 1, savedAt: Date.now(), presets: presets, exportDir: IS_DESK ? outDir : "",
+             exportBase: outBase, exportConflict: conflictMode };
+  }
+
+  // 老版本 Chrome 只有 requestPermission，没有 queryPermission
+  async function wsPerm(h) {
+    try {
+      if (typeof h.queryPermission === "function") return await h.queryPermission({ mode: "readwrite" });
+    } catch (e) {}
+    return "granted";
+  }
+
+  async function writeStore(quiet) {
+    if (!storeReady()) return;
+    if (wsBusy) { wsAgain = true; return; }
+    wsBusy = true;
+    try {
+      if (!IS_DESK) {
+        const perm = await wsPerm(wsHandle);
+        if (perm !== "granted") {
+          $("btnRestoreStore").style.display = "";
+          storeSay("存档文件需要再授权一次，点「点此恢复存档」。", "#d9a03a");
+          return;
+        }
+      }
+      if (!quiet) storeSay("正在写入存档…", "#d9a03a");
+      const data = await collectAllPresets();
+      const text = JSON.stringify(data);
+      if (IS_DESK) {
+        await TAURI_CORE.invoke("write_save", { data: text });
+        storeSay("已把 " + Object.keys(data.presets).length + " 个预设写进存档文件。", "");
+      } else {
+        const w = await wsHandle.createWritable();
+        await w.write(new Blob([text], { type: "application/json" }));
+        await w.close();
+        storeSay("已把 " + Object.keys(data.presets).length + " 个预设写进「" + wsHandle.name + "」。清缓存也不怕了。", "");
+      }
+    } catch (e) {
+      storeSay("写存档失败：" + (e && e.message ? e.message : String(e)) + "。可以先用「存为文件」手动导出。", "#e0533d");
+    } finally {
+      wsBusy = false;
+      if (wsAgain) { wsAgain = false; writeStore(true); }
+    }
+  }
+
+  async function restoreFromStore(manual) {
+    if (!storeReady()) return;
+    let txt = "";
+    if (IS_DESK) {
+      try {
+        txt = await TAURI_CORE.invoke("read_save");
+      } catch (e) {
+        storeSay("读存档失败：" + (e && e.message ? e.message : String(e)), "#e0533d");
+        return;
+      }
+    } else {
+      let perm;
+      try { perm = await wsPerm(wsHandle); } catch (e) { perm = "prompt"; }
+      if (perm !== "granted") {
+        if (!manual) {
+          $("btnRestoreStore").style.display = "";
+          storeSay("已绑定「" + wsHandle.name + "」，点「点此恢复存档」授权后把内容读回来。", "#d9a03a");
+          return;
+        }
+        try { perm = await wsHandle.requestPermission({ mode: "readwrite" }); } catch (e) { perm = "denied"; }
+        if (perm !== "granted") { storeSay("没拿到授权，读不了这个存档。", "#e0533d"); return; }
+        $("btnRestoreStore").style.display = "none";
+      }
+      try {
+        const f = await wsHandle.getFile();
+        txt = await f.text();
+      } catch (e) {
+        storeSay("存档文件读不出来：" + (e && e.message ? e.message : "不是有效的 json"), "#e0533d");
+        return;
+      }
+    }
+
+    if (!txt || !txt.trim()) { storeSay("存档还是空的，保存一次就会写进去。"); return; }
+
+    let data;
+    try {
+      data = JSON.parse(txt);
+    } catch (e) {
+      storeSay("存档内容不是有效的 json，读不了。", "#e0533d");
+      return;
+    }
+
+    if (IS_DESK && data && typeof data.exportDir === "string" && data.exportDir) {
+      outDir = data.exportDir;
+    }
+    if (data) {
+      if (typeof data.exportBase === "string" && data.exportBase) outBase = sanitizeBase(data.exportBase);
+      if (data.exportConflict === "ask" || data.exportConflict === "number" || data.exportConflict === "over") {
+        conflictMode = data.exportConflict;
+      }
+      updateOutUI();
+    }
+    const presets = (data && data.presets) || {};
+    const names = Object.keys(presets);
+    if (!names.length) { storeSay("存档文件是空的，保存一次就会写进去。"); return; }
+
+    let added = 0, kept = 0;
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i];
+      const p = presets[name] || {};
+      let local = null;
+      try { local = await dbGet(name); } catch (e) {}
+      // 本地这条不比文件旧，就不覆盖，免得把刚调好的参数冲掉
+      if (local && local.images && (local.savedAt || 0) >= (p.savedAt || 0)) { kept++; continue; }
+
+      const images = {};
+      for (const k in (p.images || {})) {
+        const it = p.images[k];
+        if (!it || !it.data) continue;
+        images[k] = { blob: dataURLToBlob(it.data), name: it.name || k };
+      }
+      let audio = null;
+      if (p.audio && p.audio.data) {
+        audio = { blob: dataURLToBlob(p.audio.data), name: p.audio.name || "音频" };
+      }
+      try {
+        await dbPut({ name: name, savedAt: p.savedAt || Date.now(), settings: p.settings, images: images, audio: audio });
+        added++;
+      } catch (e) {}
+    }
+    await refreshPresetList();
+    storeSay("从" + storeLabel() + "读回 " + added + " 个预设" +
+      (kept ? "，本地较新的 " + kept + " 个没动" : "") + "。", "");
+  }
+
+  function storeLabel() {
+    if (IS_DESK) return "存档文件";
+    return "「" + (wsHandle ? wsHandle.name : "存档") + "」";
+  }
+
+  async function bindStore() {
+    // 桌面版：存档位置是固定的，这个按钮改成"打开所在文件夹"
+    if (IS_DESK) {
+      try {
+        await TAURI_CORE.invoke("reveal_save");
+      } catch (e) {
+        storeSay("打不开文件夹：" + (e && e.message ? e.message : String(e)), "#e0533d");
+      }
+      return;
+    }
+    if (typeof window.showSaveFilePicker !== "function") {
+      storeSay("这个浏览器不支持绑定文件，用下面「存为文件」手动导出。", "#d9a03a");
+      enableFileFallback();
+      return;
+    }
+    let h;
+    try {
+      h = await window.showSaveFilePicker({
+        suggestedName: "lipsync-workspace.json",
+        types: [{ description: "口型同步存档", accept: { "application/json": [".json"] } }]
+      });
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+      storeSay("绑定失败：" + (e && e.message ? e.message : "未知错误"), "#e0533d");
+      return;
+    }
+    wsHandle = h;
+    try { await dbPut({ name: WS_KEY, handle: h, savedAt: Date.now() }); } catch (e) {}
+    updateStoreUI();
+    // 先读回来再写：选中的若是已有存档，直接写会把里面的预设冲掉
+    await restoreFromStore(true);
+    await writeStore(true);
+  }
+
+  async function unbindStore() {
+    if (!wsHandle) return;
+    if (!confirm("解除后就不再往这个文件写。已经写进去的文件不会被删。继续？")) return;
+    wsHandle = null;
+    try { await dbDel(WS_KEY); } catch (e) {}
+    updateStoreUI();
+    storeSay("已解除绑定。存档又只存在浏览器里了。");
+  }
+
+  async function refreshPresetList(selected) {
+    const sel = $("selPreset");
+    let keys = [];
+    try { keys = await dbKeys() || []; } catch (e) { keys = []; }
+    // 以 __ 开头的是内部记录（存档文件句柄），不能当预设列出来
+    keys = keys.filter(function (k) { return String(k).indexOf("__") !== 0; });
+    keys.sort();
+    sel.innerHTML = "";
+    if (!keys.length) {
+      const o = document.createElement("option");
+      o.value = "";
+      o.textContent = "（还没有预设）";
+      sel.appendChild(o);
+      return;
+    }
+    keys.forEach(function (k) {
+      const o = document.createElement("option");
+      o.value = k;
+      o.textContent = k;
+      sel.appendChild(o);
+    });
+    if (selected && keys.indexOf(selected) >= 0) sel.value = selected;
+  }
+
+  function applySettings(st) {
+    if (!st) return;
+    if (typeof st.t1 === "number") t1 = st.t1;
+    if (typeof st.t2 === "number") t2 = st.t2;
+    if (typeof st.holdMs === "number") holdMs = st.holdMs;
+    else if (typeof st.holdFrames === "number") holdMs = st.holdFrames * (1000 / 30);
+    if (typeof st.fps === "number") fps = st.fps;
+    if (typeof st.blinkGap === "number") {
+      blinkCfg.minS = Math.max(0.5, st.blinkGap * 0.6);
+      blinkCfg.maxS = Math.max(blinkCfg.minS + 0.5, st.blinkGap * 1.4);
+    }
+    if (st.alt) {
+      altCfg.on = !!st.alt.on;
+      if (typeof st.alt.hz === "number") altCfg.hz = st.alt.hz;
+    }
+    if (st.blink) {
+      if (typeof st.blink.minS === "number") blinkCfg.minS = st.blink.minS;
+      if (typeof st.blink.maxS === "number") blinkCfg.maxS = st.blink.maxS;
+      if (typeof st.blink.durMs === "number") blinkCfg.durMs = st.blink.durMs;
+      if (typeof st.blink.seed === "number") blinkCfg.seed = st.blink.seed;
+    }
+    if (st.bg) {
+      if (st.bg.mode) bgCfg.mode = st.bg.mode;
+      if (st.bg.color) bgCfg.color = st.bg.color;
+    }
+    if (st.fx) {
+      ["bounce", "bAmp", "bHz", "wiggle", "wDeg", "wHz", "wPivot", "zoom", "zMax", "zHz", "zPivot"].forEach(function (k) {
+        if (k in st.fx) fxCfg[k] = st.fx[k];
+      });
+    }
+    relayout();
+    syncControls();
+  }
+
+  function syncControls() {
+    $("rT1").value = t1; $("vT1").textContent = t1.toFixed(3);
+    $("rT2").value = t2; $("vT2").textContent = t2.toFixed(3);
+    $("rRel").value = holdMs; $("vRel").textContent = holdMs + "ms";
+    $("rBlinkMin").value = blinkCfg.minS; $("vBlinkMin").textContent = blinkCfg.minS.toFixed(1) + "s";
+    $("rBlinkMax").value = blinkCfg.maxS; $("vBlinkMax").textContent = blinkCfg.maxS.toFixed(1) + "s";
+    $("rBlinkDur").value = blinkCfg.durMs; $("vBlinkDur").textContent = blinkCfg.durMs + "ms";
+    $("numSeed").value = String(blinkCfg.seed);
+    $("cbAlt").checked = altCfg.on;
+    $("rAltHz").value = altCfg.hz; $("vAltHz").textContent = altCfg.hz.toFixed(1) + "Hz";
+    $("selFps").value = String(fps);
+    $("selBg").value = bgCfg.mode;
+    $("bgColor").value = bgCfg.color;
+    $("bgImgRow").style.display = bgCfg.mode === "image" ? "flex" : "none";
+    $("cbBounce").checked = fxCfg.bounce;
+    $("cbWiggle").checked = fxCfg.wiggle;
+    $("cbZoom").checked = fxCfg.zoom;
+    $("rBAmp").value = fxCfg.bAmp; $("vBAmp").textContent = fxCfg.bAmp.toFixed(2);
+    $("rBHz").value = fxCfg.bHz; $("vBHz").textContent = fxCfg.bHz.toFixed(1) + "Hz";
+    $("rWDeg").value = fxCfg.wDeg; $("vWDeg").textContent = fxCfg.wDeg.toFixed(1) + "°";
+    $("rWHz").value = fxCfg.wHz; $("vWHz").textContent = fxCfg.wHz.toFixed(1) + "Hz";
+    $("selWPivot").value = fxCfg.wPivot;
+    $("rZMax").value = fxCfg.zMax; $("vZMax").textContent = fxCfg.zMax.toFixed(2) + "x";
+    $("rZHz").value = fxCfg.zHz; $("vZHz").textContent = fxCfg.zHz.toFixed(1) + "Hz";
+    $("selZPivot").value = fxCfg.zPivot;
+    syncHold();
+  }
+
+  async function savePreset() {
+    const hint = $("presetHint");
+    let name = $("presetName").value.trim();
+    if (!name) name = $("selPreset").value || "";
+    if (!name) name = "默认";
+
+    const images = {};
+    let count = 0;
+    for (const k in imgBlobs) {
+      images[k] = { blob: imgBlobs[k], name: imgBlobs[k].name || k };
+      count++;
+    }
+    if (!count) {
+      hint.textContent = "还没有放图，先导入图片再保存。";
+      return;
+    }
+
+    const rec = {
+      name: name,
+      savedAt: Date.now(),
+      settings: {
+        t1: t1, t2: t2, holdMs: holdMs, fps: fps,
+        alt: { on: altCfg.on, hz: altCfg.hz },
+        blink: { minS: blinkCfg.minS, maxS: blinkCfg.maxS, durMs: blinkCfg.durMs, seed: blinkCfg.seed },
+        bg: { mode: bgCfg.mode, color: bgCfg.color },
+        fx: { bounce: fxCfg.bounce, bAmp: fxCfg.bAmp, bHz: fxCfg.bHz,
+              wiggle: fxCfg.wiggle, wDeg: fxCfg.wDeg, wHz: fxCfg.wHz, wPivot: fxCfg.wPivot,
+              zoom: fxCfg.zoom, zMax: fxCfg.zMax, zHz: fxCfg.zHz, zPivot: fxCfg.zPivot }
+      },
+      images: images,
+      audio: null
+    };
+    let skippedAudio = false;
+    if (audioBlob) {
+      if (audioBlob.size > 40 * 1024 * 1024) skippedAudio = true;
+      else rec.audio = { blob: audioBlob, name: audioFileName };
+    }
+
+    try {
+      await dbPut(rec);
+      lsSet("lipsync3.lastPreset", name);
+      $("presetName").value = name;
+      await refreshPresetList(name);
+      hint.textContent = "已保存「" + name + "」：" + count + " 张图" +
+        (rec.audio ? " + 音频" : "") + (skippedAudio ? "（音频超过 40MB 未存）" : "") + "。";
+      hint.style.color = "";
+      if (storeReady()) writeStore(true);
+    } catch (e) {
+      enableFileFallback("这个环境不让存本地库，点「存为文件」保存整套图和参数，下次「从文件载入」。");
+    }
+  }
+
+  async function loadPreset(name) {
+    if (!name) return;
+    let rec = null;
+    try { rec = await dbGet(name); } catch (e) { rec = null; }
+    if (!rec) return;
+
+    resetImages();
+
+    if (rec.settings) applySettings(rec.settings);
+
+    const keys = Object.keys(rec.images || {});
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const it = rec.images[k];
+      imgBlobs[k] = it.blob;
+      await applyImage(it.blob, k, it.name);
+    }
+
+    if (rec.audio && rec.audio.blob) {
+      audioBlob = rec.audio.blob;
+      audioFileName = rec.audio.name || "音频";
+      await applyAudio(rec.audio.blob, audioFileName);
+    } else if (mono) {
+      analyze();
+    }
+
+    lsSet("lipsync3.lastPreset", name);
+    await refreshPresetList(name);
+    $("presetName").value = name;
+    $("presetHint").style.color = "";
+    $("presetHint").textContent = "已载入「" + name + "」：" + keys.length + " 张图" +
+      (rec.audio ? " + 音频" : (mono ? "，沿用当前音频" : "，音频需要重新拖入")) + "。";
+  }
+
+  async function deletePreset() {
+    const name = $("selPreset").value;
+    if (!name) return;
+    if (!confirm("删除预设「" + name + "」？")) return;
+    try {
+      await dbDel(name);
+    } catch (e) {
+      $("presetHint").textContent = "删除失败：" + (e && e.message ? e.message : "未知错误");
+      return;
+    }
+    if (lsGet("lipsync3.lastPreset") === name) lsDel("lipsync3.lastPreset");
+    await refreshPresetList();
+    $("presetHint").textContent = "已删除「" + name + "」。";
+    if (storeReady()) writeStore(true);
+  }
+
+  $("btnSavePreset").addEventListener("click", savePreset);
+  $("btnLoadPreset").addEventListener("click", function () { loadPreset($("selPreset").value); });
+  $("btnDelPreset").addEventListener("click", deletePreset);
+  $("btnBindStore").addEventListener("click", bindStore);
+  $("btnUnbindStore").addEventListener("click", unbindStore);
+  $("btnRestoreStore").addEventListener("click", function () {
+    restoreFromStore(true).catch(function (e) {
+      storeSay("恢复失败：" + (e && e.message ? e.message : "未知错误"), "#e0533d");
+    });
+  });
+
+  /* ---------------- 兜底：存成文件（浏览器禁本地库时用） ---------------- */
+
+  function enableFileFallback(msg) {
+    $("fileRow").style.display = "flex";
+    if (msg) {
+      $("presetHint").style.color = "#d9a03a";
+      $("presetHint").textContent = msg;
+    }
+  }
+
+  function blobToDataURL(blob) {
+    return new Promise(function (res, rej) {
+      const fr = new FileReader();
+      fr.onload = function () { res(fr.result); };
+      fr.onerror = function () { rej(fr.error); };
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  async function dataURLToFile(u, name) {
+    const r = await fetch(u);
+    const b = await r.blob();
+    return new File([b], name || "file", { type: b.type || "application/octet-stream" });
+  }
+
+  async function exportPresetFile() {
+    if (!Object.keys(imgBlobs).length) {
+      $("presetHint").textContent = "还没有放图。";
+      return;
+    }
+    const name = $("presetName").value.trim() || $("selPreset").value || "预设";
+    const data = {
+      name: name,
+      savedAt: Date.now(),
+      settings: {
+        t1: t1, t2: t2, holdMs: holdMs, fps: fps,
+        alt: { on: altCfg.on, hz: altCfg.hz },
+        blink: { minS: blinkCfg.minS, maxS: blinkCfg.maxS, durMs: blinkCfg.durMs, seed: blinkCfg.seed },
+        bg: { mode: bgCfg.mode, color: bgCfg.color },
+        fx: { bounce: fxCfg.bounce, bAmp: fxCfg.bAmp, bHz: fxCfg.bHz,
+              wiggle: fxCfg.wiggle, wDeg: fxCfg.wDeg, wHz: fxCfg.wHz, wPivot: fxCfg.wPivot,
+              zoom: fxCfg.zoom, zMax: fxCfg.zMax, zHz: fxCfg.zHz, zPivot: fxCfg.zPivot }
+      },
+      images: {},
+      audio: null
+    };
+    for (const k in imgBlobs) {
+      data.images[k] = { name: imgBlobs[k].name || k, data: await blobToDataURL(imgBlobs[k]) };
+    }
+    if (audioBlob) data.audio = { name: audioFileName, data: await blobToDataURL(audioBlob) };
+
+    const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name + ".lipsync.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
+    $("presetHint").style.color = "";
+    $("presetHint").textContent = "已导出文件。下次点「从文件载入」选中它就能还原整套图和参数。";
+  }
+
+  async function importPresetFile(file) {
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch (e) {
+      $("presetHint").textContent = "这个文件读不出来，不是预设文件。";
+      return;
+    }
+    resetImages();
+    if (data.settings) applySettings(data.settings);
+    const keys = Object.keys(data.images || {});
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const it = data.images[k];
+      const f = await dataURLToFile(it.data, it.name);
+      imgBlobs[k] = f;
+      await applyImage(f, k, it.name);
+    }
+    if (data.audio && data.audio.data) {
+      const af = await dataURLToFile(data.audio.data, data.audio.name);
+      audioBlob = af;
+      audioFileName = af.name;
+      await applyAudio(af, af.name);
+    } else if (mono) {
+      analyze();
+    }
+    $("presetName").value = data.name || "";
+    $("presetHint").style.color = "";
+    $("presetHint").textContent = "已从文件载入「" + (data.name || "预设") + "」：" + keys.length + " 张图" +
+      (data.audio ? " + 音频" : "") + "。";
+  }
+
+  $("btnExportFile").addEventListener("click", exportPresetFile);
+  $("btnImportFile").addEventListener("click", function () { $("filePresetInput").click(); });
+  $("filePresetInput").addEventListener("change", function (e) {
+    const f = e.target.files && e.target.files[0];
+    if (f) importPresetFile(f);
+    e.target.value = "";
+  });
+
+  // 拖放
+  const wrap = document.body;
+  wrap.addEventListener("dragover", function (e) { e.preventDefault(); });
+  wrap.addEventListener("drop", function (e) {
+    e.preventDefault();
+    const files = Array.from(e.dataTransfer.files || []);
+    if (!files.length) return;
+
+    const audioFile = files.find(function (f) {
+      return /^audio\//.test(f.type) || /\.(mp3|wav|m4a|aac|ogg|oga|flac|opus|webm|mp4)$/i.test(f.name);
+    });
+    const imageFiles = files.filter(function (f) {
+      return /^image\//.test(f.type) || /\.(png|jpe?g|webp|bmp|gif)$/i.test(f.name);
+    });
+
+    if (audioFile) loadAudio(audioFile);
+
+    const order = ["m0e0", "m1e0", "m2e0", "m0e1", "m1e1", "m2e1"];
+    // 按文件名里的嘴型/眼型关键词自动归类，否则按顺序填
+    imageFiles.forEach(function (f, i) {
+      const n = f.name.toLowerCase();
+      let key = null;
+
+      const mouth = /half|semi|mid/.test(n) ? 1
+        : /mouth_open|open_mouth|mouthopen/.test(n) ? 2
+        : /mouth_closed|mouthclose|closed/.test(n) ? 0 : null;
+      const eyes = /eyes_closed|eyeclosed|blink/.test(n) ? 1
+        : /eyes_open|eyeopen/.test(n) ? 0 : null;
+
+      if (mouth !== null && eyes !== null) key = "m" + mouth + "e" + eyes;
+      if (!key || imgs[key]) {
+        key = order.filter(function (k) { return !imgs[k]; })[0] || null;
+      }
+      if (key) loadImage(f, key);
+    });
+
+    refreshReady();
+  });
+
+  // 初始
+  markThresholds();
+  refreshReady();
+
+  // 初始：有本地库就自动载入上次那套，没有就摆出文件方案
+  (async function boot() {
+    // 桌面版：存档是固定路径的文件，启动就直接读回来，不需要任何点击
+    if (IS_DESK) {
+      updateStoreUI();
+      try {
+        const p = await TAURI_CORE.invoke("save_path_info");
+        storeSay("存档自动写到 " + p + "，每次「保存当前」都会更新。", "");
+      } catch (e) {}
+      try { await dbKeys(); } catch (e) {}
+      await restoreFromStore(false);
+      await refreshPresetList();
+      const lastDesk = lsGet("lipsync3.lastPreset");
+      if (lastDesk) loadPreset(lastDesk);
+      return;
+    }
+
+    try {
+      await dbKeys();
+    } catch (e) {
+      enableFileFallback("当前环境不让浏览器存库（直接双击打开时常这样）。改用文件方案：点「存为文件」保存整套图和参数。");
+      return;
+    }
+    // 绑过存档文件就先读回来：浏览器数据被清过时，这里是唯一的数据来源
+    try {
+      const hrec = await dbGet(WS_KEY);
+      if (hrec && hrec.handle) {
+        wsHandle = hrec.handle;
+        updateStoreUI();
+        await restoreFromStore(false);
+      }
+    } catch (e) {}
+    await refreshPresetList();
+    const last = lsGet("lipsync3.lastPreset");
+    if (last) loadPreset(last);
+  })();
+})();
+</script>
+</body>
+</html>

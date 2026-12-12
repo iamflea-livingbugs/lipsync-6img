@@ -346,7 +346,7 @@
   const blinkCfg = { minS: 2, maxS: 5, durMs: 135, seed: 0 };
   const rangeCfg = { start: 0, end: 0 };
 
-  const bgCfg = { mode: "transparent", color: "#1c1c1c", img: null };
+  const bgCfg = { mode: "transparent", color: "#1c1c1c", img: null, imgBlob: null };
   const fxCfg = {
     bounce: false, bAmp: 0.06, bHz: 2,
     wiggle: false, wDeg: 3, wHz: 1.2, wPivot: "center",
@@ -1160,25 +1160,67 @@
     const span = exportSpan();
     const total = span.count;
 
-    // 先按首帧判断重名，整段共用一个前缀
-    const firstName = await resolveName(outBase + "_00000.png", function (n) {
-      return outBase + "_" + n + "_00000.png";
-    });
-    if (!firstName) return;
-    const prefix = firstName.replace(/_00000\.png$/, "");
+    // 整段共用一个前缀。先扫全部目标帧：只查首帧的话，
+    // 目录里已有 00000 之外的旧帧（比如上次只导了一半）会被悄悄覆盖。
+    const canCheck = (IS_DESK && outDir) || !!outDirHandle;
+    let prefix = outBase;
+    if (canCheck && conflictMode !== "over") {
+      const first = outBase + "_00000.png";
+      const last = outBase + "_" + String(total - 1).padStart(5, "0") + ".png";
+      // 抽查首帧、末帧和中间若干帧，够判断这一段会不会撞上旧文件
+      const probes = [first, last];
+      for (let i = 1; i < total - 1; i += Math.max(1, Math.floor(total / 8))) {
+        probes.push(outBase + "_" + String(i).padStart(5, "0") + ".png");
+      }
+      let clash = false;
+      for (let i = 0; i < probes.length; i++) {
+        if (await targetExists(probes[i])) { clash = true; break; }
+      }
+      if (clash) {
+        if (conflictMode === "number") {
+          let found = null;
+          for (let i = 1; i <= 999 && !found; i++) {
+            const cand = outBase + "_" + String(i).padStart(3, "0");
+            let hit = false;
+            for (let j = 0; j < probes.length; j++) {
+              if (await targetExists(cand + probes[j].slice(outBase.length))) { hit = true; break; }
+            }
+            if (!hit) found = cand;
+          }
+          if (!found) {
+            alert("序号已经排到 999 还是重名，换个文件名再导。");
+            return;
+          }
+          prefix = found;
+        } else {
+          const ok = window.confirm("「" + outBase + "_00000.png」这一段里已经有文件。\n\n确定 = 覆盖它们\n取消 = 这次不导出");
+          if (!ok) return;
+        }
+      }
+    }
 
     setBusy(true, "0 / " + total);
 
-    for (let f = span.start; f < span.end; f++) {
-      renderAt(f);
-      const blob = await new Promise(function (res) { cv.toBlob(res, "image/png"); });
-      const name = prefix + "_" + String(f - span.start).padStart(5, "0") + ".png";
-      await writeOutput(blob, name);
+    let written = 0;
+    try {
+      for (let f = span.start; f < span.end; f++) {
+        renderAt(f);
+        const blob = await new Promise(function (res) { cv.toBlob(res, "image/png"); });
+        if (!blob) throw new Error("第 " + (f - span.start) + " 帧生成失败");
+        const name = prefix + "_" + String(f - span.start).padStart(5, "0") + ".png";
+        await writeOutput(blob, name);
+        written++;
 
-      if ((f - span.start) % 5 === 0) {
-        $("btnExport").textContent = "帧 " + (f - span.start) + " / " + total;
-        await new Promise(function (r) { setTimeout(r, 0); });
+        if ((f - span.start) % 5 === 0) {
+          $("btnExport").textContent = "帧 " + (f - span.start) + " / " + total;
+          await new Promise(function (r) { setTimeout(r, 0); });
+        }
       }
+    } catch (e) {
+      setBusy(false);
+      alert("导出中断：" + (e && e.message ? e.message : String(e)) +
+        "\n\n已经写出 " + written + " / " + total + " 帧，文件名前缀 " + prefix + "。");
+      return;
     }
 
     setBusy(false);
@@ -1273,7 +1315,18 @@
 
     const type = ext === "mp4" ? "video/mp4" : "video/webm";
     const blob = new Blob(chunks, { type: type });
-    await writeOutput(blob, finalName);
+    if (!blob.size) {
+      alert("没录到任何画面，导出失败。检查一下音频和图是否都在。");
+      return;
+    }
+    try {
+      const where = await writeOutput(blob, finalName);
+      $("btnExport").textContent = "已导出 " + finalName;
+      alert("导出完成：" + finalName + "\n" + outLabel(where));
+    } catch (e) {
+      alert("导出失败：" + (e && e.message ? e.message : String(e)) +
+        "\n\n视频已经录完但没写进磁盘，检查保存位置后重新导一次。");
+    }
   }
 
   /* ---------------- 状态 ---------------- */
@@ -1612,12 +1665,22 @@
     drawFrame(lv, bl, liveFx, recording);
   }
 
+  let recStarting = false;
+
   async function startRecording() {
-    if (!micOn) return;
+    if (!micOn || recording || recStarting) return;
     if (!window.MediaRecorder) { alert("这个浏览器不支持录制，换 Chrome 或 Edge。"); return; }
 
-    const recName = await resolveName(outBase + ".webm");
+    // 等重名弹窗期间可能被再点一次，或麦克风被关掉
+    recStarting = true;
+    let recName;
+    try {
+      recName = await resolveName(outBase + ".webm");
+    } finally {
+      recStarting = false;
+    }
     if (!recName) return;
+    if (!micOn) return;
 
     recStream = cv.captureStream(30);
     micStream.getAudioTracks().forEach(function (t) { recStream.addTrack(t); });
@@ -1635,10 +1698,12 @@
     recorder.onstop = async function () {
       const blob = new Blob(recChunks, { type: "video/webm" });
       let where = "download";
+      let failMsg = "";
       try {
+        if (!blob.size) throw new Error("没有录到任何画面");
         where = await writeOutput(blob, recName);
       } catch (e) {
-        $("micHint").textContent = "保存失败：" + (e && e.message ? e.message : String(e));
+        failMsg = (e && e.message ? e.message : String(e));
       }
       recChunks = [];
       recording = false;
@@ -1647,7 +1712,13 @@
         recStream = null;
       }
       $("btnRec").textContent = "开始录制";
-      $("micHint").textContent = outLabel(where) + "（绿幕 + 声音）。要透明素材还是用 PNG 序列。";
+      if (failMsg) {
+        $("micHint").style.color = "#e0533d";
+        $("micHint").textContent = "保存失败：" + failMsg + "。录制内容已经丢了，检查保存位置后重录。";
+      } else {
+        $("micHint").style.color = "";
+        $("micHint").textContent = outLabel(where) + "（绿幕 + 声音）。要透明素材还是用 PNG 序列。";
+      }
     };
 
     recorder.start(100);
@@ -1796,7 +1867,11 @@
       if (rec.audio && rec.audio.blob) {
         audio = { name: rec.audio.name || "音频", data: await blobToDataURL(rec.audio.blob) };
       }
-      presets[name] = { savedAt: rec.savedAt || 0, settings: rec.settings || null, images: images, audio: audio };
+      let bgImage = null;
+      if (rec.bgImage && rec.bgImage.blob) {
+        bgImage = { name: rec.bgImage.name || "背景图", data: await blobToDataURL(rec.bgImage.blob) };
+      }
+      presets[name] = { savedAt: rec.savedAt || 0, settings: rec.settings || null, images: images, audio: audio, bgImage: bgImage };
     }
     return { app: "lipsync3", version: 1, savedAt: Date.now(), presets: presets, exportDir: IS_DESK ? outDir : "",
              exportBase: outBase, exportConflict: conflictMode };
@@ -1918,8 +1993,12 @@
       if (p.audio && p.audio.data) {
         audio = { blob: dataURLToBlob(p.audio.data), name: p.audio.name || "音频" };
       }
+      let bgImage = null;
+      if (p.bgImage && p.bgImage.data) {
+        bgImage = { blob: dataURLToBlob(p.bgImage.data), name: p.bgImage.name || "背景图" };
+      }
       try {
-        await dbPut({ name: name, savedAt: p.savedAt || Date.now(), settings: p.settings, images: images, audio: audio });
+        await dbPut({ name: name, savedAt: p.savedAt || Date.now(), settings: p.settings, images: images, audio: audio, bgImage: bgImage });
         added++;
       } catch (e) {}
     }
@@ -2025,6 +2104,16 @@
       if (st.bg.mode) bgCfg.mode = st.bg.mode;
       if (st.bg.color) bgCfg.color = st.bg.color;
     }
+    if (st.range) {
+      if (typeof st.range.start === "number") rangeCfg.start = st.range.start;
+      if (typeof st.range.end === "number") rangeCfg.end = st.range.end;
+    }
+    if (typeof st.exportKind === "string") {
+      const sel = $("selExport");
+      if (sel && Array.prototype.some.call(sel.options, function (o) { return o.value === st.exportKind; })) {
+        sel.value = st.exportKind;
+      }
+    }
     if (st.fx) {
       ["bounce", "bAmp", "bHz", "wiggle", "wDeg", "wHz", "wPivot", "zoom", "zMax", "zHz", "zPivot"].forEach(function (k) {
         if (k in st.fx) fxCfg[k] = st.fx[k];
@@ -2032,6 +2121,27 @@
     }
     relayout();
     syncControls();
+  }
+
+  // 预设里的背景图。缺图时把模式退回纯色，免得模式显示「图片」但画面是空的。
+  async function restoreBgImage(bgImage) {
+    if (bgImage && bgImage.blob) {
+      try {
+        bgCfg.img = await createImageBitmap(bgImage.blob);
+        bgCfg.imgBlob = bgImage.blob;
+        $("bgImgName").textContent = bgImage.name || "背景图";
+        return;
+      } catch (e) { /* 图坏了，往下退回纯色 */ }
+    }
+    bgCfg.img = null;
+    bgCfg.imgBlob = null;
+    $("bgImgName").textContent = "未选择";
+    if (bgCfg.mode === "image") {
+      bgCfg.mode = "solid";
+      $("selBg").value = "solid";
+      $("bgImgRow").style.display = "none";
+      redraw();
+    }
   }
 
   function syncControls() {
@@ -2048,6 +2158,8 @@
     $("selBg").value = bgCfg.mode;
     $("bgColor").value = bgCfg.color;
     $("bgImgRow").style.display = bgCfg.mode === "image" ? "flex" : "none";
+    $("numStart").value = String(rangeCfg.start);
+    $("numEnd").value = String(rangeCfg.end);
     $("cbBounce").checked = fxCfg.bounce;
     $("cbWiggle").checked = fxCfg.wiggle;
     $("cbZoom").checked = fxCfg.zoom;
@@ -2087,13 +2199,19 @@
         alt: { on: altCfg.on, hz: altCfg.hz },
         blink: { minS: blinkCfg.minS, maxS: blinkCfg.maxS, durMs: blinkCfg.durMs, seed: blinkCfg.seed },
         bg: { mode: bgCfg.mode, color: bgCfg.color },
+        range: { start: rangeCfg.start, end: rangeCfg.end },
+        exportKind: $("selExport").value,
         fx: { bounce: fxCfg.bounce, bAmp: fxCfg.bAmp, bHz: fxCfg.bHz,
               wiggle: fxCfg.wiggle, wDeg: fxCfg.wDeg, wHz: fxCfg.wHz, wPivot: fxCfg.wPivot,
               zoom: fxCfg.zoom, zMax: fxCfg.zMax, zHz: fxCfg.zHz, zPivot: fxCfg.zPivot }
       },
       images: images,
-      audio: null
+      audio: null,
+      bgImage: null
     };
+    if (bgCfg.imgBlob) {
+      rec.bgImage = { blob: bgCfg.imgBlob, name: bgCfg.imgBlob.name || "背景图" };
+    }
     let skippedAudio = false;
     if (audioBlob) {
       if (audioBlob.size > 40 * 1024 * 1024) skippedAudio = true;
@@ -2139,6 +2257,8 @@
     } else if (mono) {
       analyze();
     }
+
+    await restoreBgImage(rec.bgImage);
 
     lsSet("lipsync3.lastPreset", name);
     await refreshPresetList(name);
@@ -2214,17 +2334,21 @@
         alt: { on: altCfg.on, hz: altCfg.hz },
         blink: { minS: blinkCfg.minS, maxS: blinkCfg.maxS, durMs: blinkCfg.durMs, seed: blinkCfg.seed },
         bg: { mode: bgCfg.mode, color: bgCfg.color },
+        range: { start: rangeCfg.start, end: rangeCfg.end },
+        exportKind: $("selExport").value,
         fx: { bounce: fxCfg.bounce, bAmp: fxCfg.bAmp, bHz: fxCfg.bHz,
               wiggle: fxCfg.wiggle, wDeg: fxCfg.wDeg, wHz: fxCfg.wHz, wPivot: fxCfg.wPivot,
               zoom: fxCfg.zoom, zMax: fxCfg.zMax, zHz: fxCfg.zHz, zPivot: fxCfg.zPivot }
       },
       images: {},
-      audio: null
+      audio: null,
+      bgImage: null
     };
     for (const k in imgBlobs) {
       data.images[k] = { name: imgBlobs[k].name || k, data: await blobToDataURL(imgBlobs[k]) };
     }
     if (audioBlob) data.audio = { name: audioFileName, data: await blobToDataURL(audioBlob) };
+    if (bgCfg.imgBlob) data.bgImage = { name: bgCfg.imgBlob.name || "背景图", data: await blobToDataURL(bgCfg.imgBlob) };
 
     const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -2264,6 +2388,12 @@
       await applyAudio(af, af.name);
     } else if (mono) {
       analyze();
+    }
+    if (data.bgImage && data.bgImage.data) {
+      const bf = await dataURLToFile(data.bgImage.data, data.bgImage.name);
+      await restoreBgImage({ blob: bf, name: bf.name });
+    } else {
+      await restoreBgImage(null);
     }
     $("presetName").value = data.name || "";
     $("presetHint").style.color = "";
